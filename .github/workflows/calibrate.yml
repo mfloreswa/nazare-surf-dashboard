@@ -1,0 +1,36 @@
+name: calibrate
+
+# One-off research job: scores documented big days and ten winters of reanalysis with the deployed thresholds.
+# Results land in calibration/ on the `data` branch and feed RESEARCH.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hourly
+  cancel-in-progress: false
+
+jobs:
+  calibrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check out the data branch
+        run: |
+          git fetch --quiet --depth 1 origin data
+          git worktree add --quiet -B data _data FETCH_HEAD
+      - run: node scripts/calibrate.mjs --out _data/calibration
+      - name: Save results
+        run: |
+          cd _data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet -m "calibration: $(date -u +%FT%RZ)" || echo "nothing to commit"
+          git push --quiet origin data

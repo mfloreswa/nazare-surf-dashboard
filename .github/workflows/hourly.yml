@@ -12,7 +12,7 @@ on:
         default: true
   push:
     branches: [main]
-    paths-ignore: ['*.md']
+    paths-ignore: ["*.md", "research/**", "scripts/calibrate.mjs", ".github/workflows/calibrate.yml"]
 
 permissions:
   contents: write                # run state is kept on the `data` branch

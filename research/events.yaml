@@ -1,0 +1,28 @@
+# Documented Nazaré sessions used to check the thresholds against reanalysis (scripts/calibrate.mjs).
+# `expect` is the tier the written record supports; sources are listed in RESEARCH.md.
+events:
+  - { date: "2011-11-01", expect: XXL,  label: "McNamara 23.8 m, Guinness record" }
+  - { date: "2013-01-28", expect: XXL,  label: "McNamara '100 ft' claim" }
+  - { date: "2013-10-28", expect: XXL,  label: "St Jude storm: Burle, Gabeira" }
+  - { date: "2014-02-02", expect: XXL,  label: "Cotton, Storm Brigid" }
+  - { date: "2014-12-11", expect: BIG,  label: "XXL Awards tow session" }
+  - { date: "2017-11-08", expect: XXL,  label: "Koxa 24.4 m, Guinness record" }
+  - { date: "2018-01-18", expect: XXL,  label: "Hugo Vau 'Big Mama'" }
+  - { date: "2018-11-16", expect: BIG,  label: "WSL Nazaré Challenge (paddle)" }
+  - { date: "2020-02-11", expect: XXL,  label: "First WSL Tow Challenge; Gabeira 22.4 m" }
+  - { date: "2020-10-29", expect: XXL,  label: "Steudtner 26.2 m, current record" }
+  - { date: "2021-12-13", expect: XXL,  label: "WSL Tow Challenge" }
+  - { date: "2022-02-10", expect: XXL,  label: "WSL Tow Challenge" }
+  - { date: "2024-01-22", expect: BIG,  label: "WSL Big Wave Challenge, 30-40 ft" }
+  - { date: "2024-02-24", expect: XXL,  label: "Steudtner 28.6 m claim, Depression Louis (stormy)" }
+  - { date: "2025-02-18", expect: BIG,  label: "WSL Big Wave Challenge, 25-35 ft: lowest contest day" }
+  - { date: "2025-12-13", expect: XXL,  label: "WSL Big Wave Challenge, sets to 75 ft" }
+  - { date: "2014-01-06", expect: "BLOWN", label: "Hercules: 10 m, onshore" }
+  - { date: "2021-12-12", expect: "FOG",   label: "Contest day lost to fog (not wind)" }
+  - { date: "2026-01-28", expect: "BLOWN", label: "Storm Kristin: tow-in called off" }
+  - { date: "2026-12-19", expect: "BLOWN", label: "Storm Diane" }
+  - { date: "2026-12-20", expect: "BLOWN", label: "Storm Diane: one tow wave reported" }
+climatology:
+  window: ["12-20", "01-10"]     # month-day, spanning New Year
+  first_winter: 2015             # winter 2015/16 ...
+  last_winter: 2025              # ... to 2025/26

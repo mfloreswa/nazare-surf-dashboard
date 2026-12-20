@@ -229,7 +229,7 @@ function renderVerdict() {
   body.append(
     el('div', { class: 'vtop' },
       el('div', { class: 'tier', 'data-tier': x.tier ?? '' }, x.tier ?? '?', el('small', { text: x.tier ? `${x.agree}/${x.nModels} models` : 'no data' })),
-      el('div', { class: 'window' }, el('div', { class: 'lbl', text: 'Be at the Fort' }), el('div', { class: 'val', text: winVal }), el('div', { class: 'why', text: winWhy }))),
+      el('div', { class: 'window' }, el('div', { class: 'lbl', text: x.window && isNum(x.towin) && x.towin < th.towinPossible ? 'Best bet, if you go anyway' : 'Be at the Fort' }), el('div', { class: 'val', text: winVal }), el('div', { class: 'why', text: winWhy }))),
     el('div', { class: 'meter' },
       el('div', { class: 'row' }, el('span', { text: `Tow-in likelihood · ${level}` }), el('b', { text: isNum(x.towin) ? `${x.towin}%` : '–' })),
       el('div', { class: 'track', 'data-level': level, role: 'img', 'aria-label': `Tow-in likelihood ${x.towin ?? 0} percent` }, el('i', { style: `width:${x.towin ?? 0}%` }))),

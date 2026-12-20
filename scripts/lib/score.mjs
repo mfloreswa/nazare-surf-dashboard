@@ -36,7 +36,9 @@ export function windFactor(speed, gust, dir, cfg) {
   if (!isNum(speed) || !isNum(dir)) return { factor: null, sector: null };
   const w = cfg.wind;
   const sec = windSector(dir, cfg);
-  let f = speed <= w.calm_kmh ? 1 : interp([[sec.ideal, 1], [sec.workable, 0.7], [sec.marginal, 0.35], [sec.blown, 0.05]], speed);
+  const at = (d) => { const s = windSector(d, cfg); return interp([[s.ideal, 1], [s.workable, 0.7], [s.marginal, 0.35], [s.blown, 0.05]], speed); };
+  // average over +-15 deg so a few degrees of wind shift across a sector edge cannot swing the score
+  let f = speed <= w.calm_kmh ? 1 : mean([-15, -7.5, 0, 7.5, 15].map((o) => at(dir + o)));
   if (isNum(gust)) {
     if (gust >= w.gust_blown_kmh) f = Math.min(f, 0.05);
     else if (gust >= w.gust_downgrade_kmh && sec.name !== 'offshore') f *= 0.5;

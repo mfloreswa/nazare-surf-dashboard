@@ -195,7 +195,27 @@ async function buoyNdbcLatest(c, cfg, log) {
   return { ok: true, station: `NDBC ${s.stn}`, lat: s.lat, lon: s.lon, distKm: Math.round(s.dist), obs: [{ t: s.t, hs: s.hs, hmax: null, tp: s.tp, dir: s.dir }] };
 }
 
-const BUOY_KINDS = { ih_features: buoyIhFeatures, ndbc_latest: buoyNdbcLatest };
+/** Any ERDDAP table of GTS reports (NOAA OSMC): nearest moored buoy in the box with a recent wave height. */
+async function buoyErddapBbox(c, cfg, log) {
+  const b = c.bbox, v = c.vars;
+  const cons = [`${v.lat}>=${b.lat_min}`, `${v.lat}<=${b.lat_max}`, `${v.lon}>=${b.lon_min}`, `${v.lon}<=${b.lon_max}`, `${v.time}>=now-${cfg.sources.buoy.max_age_hours}hours`, `${v.hs}>=0`];
+  const url = `${c.base}/${c.dataset}.json?${[v.id, v.type, v.time, v.lat, v.lon, v.hs].join(',')}&${cons.map(encodeURIComponent).join('&')}`;
+  const r = await getJson(url, { retries: 1, timeoutMs: 40000 });
+  if (!r.ok) return { ok: false, error: /no matching results/i.test(r.error ?? '') ? 'no platform in the box reported a wave height in the last hours' : r.error };
+  const cols = r.json.table?.columnNames ?? [];
+  const rows = (r.json.table?.rows ?? []).map((row) => Object.fromEntries(cols.map((k, i) => [k, row[i]])));
+  const here = cfg.sources.buoy.nazare;
+  const want = (c.platform_types ?? []).map((x) => x.toLowerCase());
+  const ok = rows.filter((x) => isNum(x[v.hs]) && (!want.length || want.includes(String(x[v.type]).toLowerCase())))
+    .map((x) => ({ id: x[v.id], type: x[v.type], t: Math.round(Date.parse(x[v.time]) / 1000), lat: x[v.lat], lon: x[v.lon], hs: x[v.hs], dist: distKm(here, { lat: x[v.lat], lon: x[v.lon] }) }));
+  log(`buoy erddap: ${rows.length} reports, ${ok.length} usable; types seen: ${[...new Set(rows.map((x) => x[v.type]))].join(', ') || 'none'}`);
+  if (!ok.length) return { ok: false, error: `${rows.length} report(s) in the box, none from a moored buoy with wave height` };
+  const nearest = ok.reduce((a, x) => (x.dist < a.dist ? x : a));
+  const obs = ok.filter((x) => x.id === nearest.id).sort((a, x) => a.t - x.t).map((x) => ({ t: x.t, hs: Math.round(x.hs * 10) / 10, hmax: null, tp: null, dir: null }));
+  return { ok: true, station: `WMO ${nearest.id}`, lat: nearest.lat, lon: nearest.lon, distKm: Math.round(nearest.dist), obs };
+}
+
+const BUOY_KINDS = { ih_features: buoyIhFeatures, ndbc_latest: buoyNdbcLatest, erddap_bbox: buoyErddapBbox };
 
 export async function fetchBuoy(cfg, log = console.log) {
   const b = cfg.sources.buoy;

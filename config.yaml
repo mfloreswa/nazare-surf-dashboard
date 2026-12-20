@@ -115,6 +115,15 @@ sources:
         url: "https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt"
         bbox: { lat_min: 36.0, lat_max: 43.5, lon_min: -12.0, lon_max: -8.0 }
         page: "https://www.ndbc.noaa.gov/"
+      - id: "osmc_gts"
+        kind: "erddap_bbox"
+        label: "NOAA OSMC relay of GTS reports (nearest moored buoy)"
+        base: "https://osmc.noaa.gov/erddap/tabledap"
+        dataset: "OSMC_flattened"
+        vars: { id: "platform_code", type: "platform_type", time: "time", lat: "latitude", lon: "longitude", hs: "wvht" }
+        platform_types: ["MOORED BUOYS"]
+        bbox: { lat_min: 36.0, lat_max: 43.5, lon_min: -12.0, lon_max: -8.0 }
+        page: "https://osmc.noaa.gov/"
     nazare: { lat: 39.56, lon: -9.21 }   # Nazaré Costeira buoy site, 90 m depth
 
 # ---------------------------------------------------------------------------------------------

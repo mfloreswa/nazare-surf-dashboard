@@ -141,9 +141,16 @@ export async function sendNtfy(alerts, { topic, server, click, log = console.log
     log(`ntfy: NTFY_TOPIC is not set, ${alerts.length} alert(s) not sent: ${alerts.map((a) => a.kind).join(', ')}`);
     return delivered;
   }
-  if (!/^[-_A-Za-z0-9]{1,64}$/.test(topic)) {
-    log('ntfy: NTFY_TOPIC is not a valid ntfy topic name. ntfy accepts only letters, digits, "-" and "_", 1-64 characters. Nothing sent.');
-    return delivered;
+  // ntfy topics may only contain letters, digits, "-" and "_" (max 64). Rather than drop every alert when the
+  // secret has other characters, publish to the same string with those characters removed.
+  const cleaned = topic.replace(/[^-_A-Za-z0-9]/g, '').slice(0, 64);
+  if (cleaned !== topic) {
+    if (cleaned.length < 12) {
+      log('ntfy: NTFY_TOPIC is not a valid ntfy topic (letters, digits, "-" and "_" only, max 64) and is too short once cleaned. Nothing sent.');
+      return delivered;
+    }
+    log(`ntfy: NTFY_TOPIC contains ${topic.length - topic.replace(/[^-_A-Za-z0-9]/g, '').length} character(s) ntfy does not accept${topic.length > 64 ? ' and is longer than 64' : ''}. Publishing to the cleaned topic: the secret with every character other than letters, digits, "-" and "_" removed${cleaned.length === 64 ? ', first 64 kept' : ''}.`);
+    topic = cleaned;
   }
   for (const a of alerts) {
     try {

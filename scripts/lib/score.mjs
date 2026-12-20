@@ -3,7 +3,7 @@ import { tideState, tideAt } from './tide.mjs';
 import { lightAngle } from './sun.mjs';
 import {
   clamp, ramp, interp, inSector, isNum, round, median, mean, stdev, circMean,
-  lisbonParts, lisbonMidnight, lisbonAt, addDays, dateRange, daysBetween, fmtHM, compass,
+  lisbonParts, lisbonMidnight, lisbonAt, addDays, dateRange, daysBetween, fmtHM, fmtDay, compass,
 } from './util.mjs';
 
 export const TIERS = ['NO-GO', 'BIG', 'XXL'];
@@ -108,7 +108,7 @@ export function buildDashboard({ raw, cfg, now, tide, sunFor, buoyHistory = [] }
   for (let t = gridStart; t < gridEnd; t += 3600) grid.push(t);
   const n = grid.length;
   const dates = dateRange(addDays(today, -2), cfg.trip.leave);
-  const sun = Object.fromEntries(dates.map((d) => [d, sunFor(d)]));
+  const sun = Object.fromEntries(dates.map((d) => [d, { ...sunFor(d), midnight: lisbonMidnight(d) }]));
   const dateOf = grid.map((t) => lisbonParts(t).date);
   const mid = grid.map((t) => t + 1800); // hourly values are judged at mid-slot
 
@@ -345,8 +345,10 @@ export function rankBlocks(days, cfg) {
   const dayView = (date) => {
     const d = byDate[date];
     const has = d && d.score != null && d.nModels > 0;
-    const w = has ? interp(B.skill.anchors, Math.max(0, d.lead)) : 0;
+    // weight on the forecast = skill at this lead time x how well the models agree with each other
     const sdModel = !has ? 0 : Math.max(B.min_model_sd, d.nModels > 1 ? d.scoreSd ?? 0 : B.single_model_sd);
+    const agreement = 1 / (1 + (sdModel / B.agreement_sd_ref) ** 2);
+    const w = has ? interp(B.skill.anchors, Math.max(0, d.lead)) * agreement : 0;
     const exp = w * (has ? d.score : 0) + (1 - w) * B.prior.day_score;
     const sd = Math.sqrt((w * sdModel) ** 2 + ((1 - w) * B.prior.day_sd) ** 2);
     return { date, exp, sd, w, has, tier: d?.tier ?? null, nModels: d?.nModels ?? 0, lead: d?.lead ?? daysBetween(days[0]?.date ?? date, date), lowSkill: d ? d.lowSkill : true, raw: d?.score ?? null, agree: d?.agree ?? 0 };
@@ -362,7 +364,7 @@ export function rankBlocks(days, cfg) {
       blocks.push({
         start: ds[0].date, end: ds[len - 1].date, len,
         score: round(score, 1), lo: round(clamp(score - band, 0, 100), 1), hi: round(clamp(score + band, 0, 100), 1), band: round(band, 1),
-        rankScore: round(score - B.risk_aversion * band, 2),
+        rankScore: round(score - B.risk_aversion * band, 3),
         bestDay: sorted[0].date,
         lowSkillDays: ds.filter((d) => d.lowSkill).length,
         noForecastDays: ds.filter((d) => !d.has).length,
@@ -381,7 +383,29 @@ export function rankBlocks(days, cfg) {
     if (!clash) top.push(b);
     if (top.length >= B.top_n) break;
   }
-  return { all: blocks, top: top.map((b) => b.rank) };
+  return { all: blocks, top: top.map((b) => b.rank), call: bookingCall(blocks, days, cfg) };
+}
+
+/** One-line recommendation: book, lean, or hold. */
+function bookingCall(blocks, days, cfg) {
+  const C = cfg.blocks.call;
+  const top = blocks[0];
+  if (!top) return { level: 'hold', text: 'No forecast available.' };
+  const label = `${fmtDay(top.start)} → ${fmtDay(top.end)}`;
+  const best = days.find((d) => d.date === top.bestDay);
+  const tripDays = days.filter((d) => d.inTrip);
+  const seen = tripDays.filter((d) => d.nModels > 0);
+  const horizon = seen.length ? seen[seen.length - 1].date : null;
+  const unseen = tripDays.length - seen.length;
+  const bestTxt = best?.tier && best.tier !== 'NO-GO' ? `${best.tier} on ${fmtDay(best.date)} (${best.agree}/${best.nModels} models, ${best.lead} d out)` : null;
+  const far = best && best.lead > cfg.blocks.skill.low_skill_after_days ? ' That is beyond ~7 days: expect it to move.' : '';
+  if (top.score >= C.book_min && bestTxt) return { level: 'book', block: top.rank, text: `Book ${label}: ${bestTxt}, score ${top.score} (band ${top.lo}–${top.hi}).${far}` };
+  if (top.score >= C.lean_min && bestTxt) return { level: 'lean', block: top.rank, text: `Lean ${label}: ${bestTxt}, score ${top.score} (band ${top.lo}–${top.hi}). Not firm enough to lock in.${far}` };
+  const anyBig = seen.some((d) => d.tier === 'BIG' || d.tier === 'XXL');
+  return {
+    level: 'hold', block: top.rank,
+    text: `Hold: no block stands out yet. ${anyBig ? 'A BIG day shows but conditions or model agreement are weak.' : `Nothing BIG is forecast for ${fmtDay(cfg.trip.arrive)}${horizon ? ` → ${fmtDay(horizon)}` : ''}.`}${unseen ? ` ${unseen} trip day${unseen > 1 ? 's are' : ' is'} still beyond the models' reach, so later blocks score on climatology alone.` : ''}`,
+  };
 }
 
 // ------------------------------------------------------------------ text helpers shared with alerts

@@ -215,7 +215,9 @@ score:
 
 blocks:
   day_weights: [0.6, 0.3, 0.1]   # best, 2nd and 3rd best day of the stay
-  risk_aversion: 0.5             # rank by expected score minus this x band half-width
+  risk_aversion: 0.0             # rank by expected score; >0 would also penalise the band (see DECISIONS.md)
+  agreement_sd_ref: 20           # model spread (score points) at which the forecast's weight is halved
+  call: { book_min: 40, lean_min: 22 }   # top-block score needed for a "book" / "lean" call
   # Forecast skill by lead time (days ahead -> weight on the forecast vs the climatological prior)
   skill:
     anchors: [[0, 1.0], [3, 0.95], [5, 0.8], [7, 0.55], [10, 0.3], [14, 0.12], [16, 0.08]]

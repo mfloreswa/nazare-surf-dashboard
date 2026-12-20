@@ -50,18 +50,20 @@ test('sun times at the Fort on 25 Dec are a short winter day', () => {
 test('swell tiers follow the researched anchors', () => {
   const tier = (hs, tp, dir) => swellTier(hs, tp, dir, sizeIndex(hs, tp, dir, cfg), cfg);
   assert.equal(tier(5.4, 18, 300), 'XXL');   // record day, 2020-10-29
-  assert.equal(tier(4.5, 19, 300), 'BIG');   // 2025-12-13 contest: 50-60 ft, just under the XXL line
-  assert.equal(tier(3.0, 15, 300), 'BIG');   // BIG floor
+  assert.equal(tier(4.5, 19, 300), 'XXL');   // 2025-12-13 contest: sets to 75 ft
+  assert.equal(tier(4.0, 17, 300), 'BIG');   // 2025-02-18, the lowest tow-contest day
+  assert.equal(tier(5.5, 18, 330), 'XXL');   // 2018-01-18 'Big Mama': NNW in the reanalysis, still giant
+  assert.equal(tier(3.0, 15, 300), 'NO-GO'); // under the BIG floor
   assert.equal(tier(2.0, 12, 300), 'NO-GO');
   assert.equal(tier(6.0, 10, 300), 'NO-GO'); // wind swell, whatever the height
   assert.equal(tier(5.4, 18, 350), 'NO-GO'); // too northerly to focus
   assert.equal(tier(9.0, 15, 300), 'BIG');   // huge but under 16 s: capped at BIG
 });
 
-test('direction weight is 1 inside 287-313 and falls away both sides', () => {
+test('direction weight is 1 inside 287-320 and falls away both sides', () => {
   const w = (d) => interp(cfg.swell.direction_weight.anchors, d);
   assert.equal(w(300), 1);
-  assert.ok(w(270) < w(285) && w(325) < w(315) && w(240) === 0.25 && w(350) === 0.25);
+  assert.ok(w(270) < w(285) && w(335) < w(315) && w(240) === 0.25 && w(355) === 0.3);
 });
 
 test('wind: light offshore is ideal, strong onshore is blown out', () => {

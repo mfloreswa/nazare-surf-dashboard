@@ -136,9 +136,9 @@ swell:
     face_k_range: [0.18, 0.27]
     source: "Calibrated on 3 press-quoted days (2020-10-29: 5.4 m@18 s -> 26.2 m; 2025-12-13: 4.5 m@19 s -> 15-18 m; 2026-12-20 claim). surfer.com/news/monster-nazare-swell-100-foot-waves-this-weekend ; scitechdaily.com/monster-waves-of-nazare-some-of-the-largest-waves-ever-surfed"
   direction_weight:           # [deg, weight], linearly interpolated; outside the ends = first/last weight
-    anchors: [[250, 0.25], [262, 0.45], [277, 0.75], [287, 1.0], [313, 1.0], [320, 0.75], [332, 0.45], [342, 0.25]]
-    optimal: [285, 315]
-    source: "Band edges: Hope, Rainville et al. 2026 EGUsphere preprint (best focusing 275-315 deg), egusphere.copernicus.org/preprints/2026/egusphere-2026-2778 ; Surfline 'Mechanics of Nazaré' (WNW-NW best, NNW-N unfavourable). Weights between the edges are inferred."
+    anchors: [[250, 0.25], [262, 0.45], [277, 0.75], [287, 1.0], [320, 1.0], [330, 0.85], [340, 0.6], [350, 0.3]]
+    optimal: [285, 320]
+    source: "West side: Hope, Rainville et al. 2026 EGUsphere preprint (best focusing 275-315 deg), egusphere.copernicus.org/preprints/2026/egusphere-2026-2778 ; Surfline 'Mechanics of Nazaré' (WNW-NW best). North side relaxed after the reanalysis check: three documented giant days (2014-12-11, 2017-11-08 record, 2018-01-18) read 328-332 deg in ERA5 mean direction, so models' ~330 deg still produces (calibration/calibration.md on the data branch)."
   period_weight:              # canyon focusing weakens at short period
     min_s: 12                 # below this = wind swell, NO-GO whatever the height
     full_s: 14                # at/above this, weight 1.0
@@ -146,16 +146,16 @@ swell:
     source: "Rule of thumb from surf guides (>=14 s meaningful, 16-20 s 'supercharged'): portugalsurfspots.com/blog/why-are-the-waves-so-big-in-nazare ; physics direction from Instituto Hidrográfico 'Onda da Nazaré, como se forma'. Low confidence on the exact numbers."
   tiers:
     big:
-      si_min: 45              # ~10 m (33 ft) largest faces
+      si_min: 50              # ~11 m (36 ft) largest faces
       hs_min_m: 3.0
       tp_min_s: 12
-      source: "WSL run criterion 'consistent waves with a minimum of 25 feet on the face' (worldsurfleague.com/posts/562043) run back through the size index; lowest contest day 2025-02-18 ran at 25-35 ft faces."
+      source: "Reanalysis check of WSL tow-contest days: operational models read SI 52-66 on 2021-12-13, 2022-02-10, 2024-01-22 and 2025-02-18 (the lowest, 25-35 ft faces); ERA5 reads 45-55 on the same days and runs ~10% low. WSL run criterion: 'consistent waves with a minimum of 25 feet on the face' (worldsurfleague.com/posts/562043)."
     xxl:
-      si_min: 90              # ~20 m (65 ft) largest faces
-      hs_min_m: 5.0
+      si_min: 80              # ~18 m (58 ft) largest faces
+      hs_min_m: 4.5
       tp_min_s: 16
-      dir_range: [280, 320]
-      source: "Record day 2020-10-29: 5.4 m@18 s NW (Surf-Forecast hindcast via surfer.com) / >6 m@17 s (NASA Earth Observatory); 4.5 m@19 s gave 50-60 ft, just under the line."
+      dir_range: [280, 335]
+      source: "Sits in the gap the reanalysis check shows between ordinary contest days (operational SI 52-66) and giant days (92-99 on 2025-12-13 'sets to 75 ft'; 98 on 2024-02-24; ERA5 91 on the 2020-10-29 record day, quoted as 5.4 m@18 s NW by surfer.com and >6 m@17 s by NASA Earth Observatory). Soft line: records have also been ridden on mid-BIG days."
   storm_flag_hs_m: 7.5        # swell this big usually arrives with the storm itself: sessions doubtful
   storm_flag_source: "Storm Diane 19-20 Dec 2026: 7-9.5 m @ 14-18 s NW with onshore gusts ~70 km/h, one tow wave reported. nacionale.com/en/articles/did-anyone-surf-nazare-storm-diane-nic-von-rupp-tow-in-wave"
   min_hours_for_tier: 2       # daylight hours a model must hold a tier for the day to earn it
@@ -166,14 +166,14 @@ wind:
   beach_faces_deg: 285
   # speed breakpoints (km/h): at/below `ideal` factor 1.0, at `workable` 0.7, at `marginal` 0.35, at `blown` 0.05
   sectors:
-    - { name: "offshore",    from: 45,  to: 150, ideal: 20, workable: 35, marginal: 50, blown: 60 }
+    - { name: "offshore",    from: 20,  to: 150, ideal: 20, workable: 35, marginal: 50, blown: 60 }
     - { name: "cross-south", from: 150, to: 200, ideal: 12, workable: 22, marginal: 32, blown: 40 }
     - { name: "onshore",     from: 200, to: 340, ideal: 8,  workable: 15, marginal: 25, blown: 32 }
-    - { name: "cross-north", from: 340, to: 45,  ideal: 10, workable: 20, marginal: 30, blown: 38 }
+    - { name: "cross-north", from: 340, to: 20,  ideal: 12, workable: 22, marginal: 32, blown: 42 }
   calm_kmh: 8                 # any direction at/below this counts as glassy
   gust_downgrade_kmh: 45      # non-offshore gusts at/above this multiply the factor by 0.5
   gust_blown_kmh: 60          # gusts at/above this from anywhere = blown out
-  source: "Sourced anchors only: offshore = NE-SE (windy.app spot stats; portugalsurfspots.com), onshore tolerance ~12 km/h (portugalsurfspots.com), ~70 km/h W-NW gusts / 36 km/h NNW = no session (Storm Diane, nacionale.com), strong offshore 'more challenging' (WSL 18 Feb 2025 report). Everything between those anchors is interpolated: low confidence."
+  source: "Sourced anchors only: offshore = NE-SE (windy.app spot stats; portugalsurfspots.com), onshore tolerance ~12 km/h (portugalsurfspots.com), ~70 km/h W-NW gusts / 36 km/h NNW = no session (Storm Diane, nacionale.com), strong offshore 'more challenging' (WSL 18 Feb 2025 report). Reanalysis check: sessions ran with ERA5 wind NNE 12-30 km/h (2014-12-11, 2017-11-08 record, 2020-02-11), WSW 13 km/h (2013-10-28) and SE-SSE to 22 km/h; almost nobody surfed at NW 28 gusting 40 (2024-02-24). NNE therefore counts as offshore. Everything between the anchors is interpolated: low confidence."
 
 # Tide. p = position between the neighbouring low (0) and high (1) water.
 tide:
@@ -210,11 +210,11 @@ visibility:                   # fog stops the jet skis and the spectating
 #   spectacle    = tow_in x (base + (1-base) x ramp of SI from big.si_min to xxl.si_min)
 score:
   tow_in:
-    si_zero: 30               # below this nobody tows (paddle-size or smaller)
-    si_full: 55               # at/above this size is no longer the limiting factor
+    si_zero: 32               # below this nobody tows (paddle-size or smaller)
+    si_full: 58               # at/above this size is no longer the limiting factor
     likely_min: 60            # label thresholds for the tow-in likelihood
     possible_min: 30
-    source: "si_zero/si_full bracket the BIG line (SI 45 ~ WSL 25 ft criterion). Multiplicative form is a design choice: a flat clean day and a giant blown-out day both score ~0 (see DECISIONS.md)."
+    source: "si_zero/si_full bracket the BIG line (SI 50). Multiplicative form is a design choice: a flat clean day and a giant blown-out day both score ~0 (see DECISIONS.md)."
   spectacle_base: 0.6         # a perfect minimum-BIG day scores 60% of a perfect XXL day
   best_window:
     min_hours: 2
@@ -229,9 +229,9 @@ blocks:
   call: { book_min: 40, lean_min: 22 }   # top-block score needed for a "book" / "lean" call
   # Forecast skill by lead time (days ahead -> weight on the forecast vs the climatological prior)
   skill:
-    anchors: [[0, 1.0], [3, 0.95], [5, 0.8], [7, 0.55], [10, 0.3], [14, 0.12], [16, 0.08]]
+    anchors: [[0, 1.0], [3, 0.95], [5, 0.8], [7, 0.55], [10, 0.25], [14, 0.1], [16, 0.06]]
     low_skill_after_days: 7
-    source: "ECMWF wave-forecast verification: significant-wave-height anomaly correlation in the extratropical N. Hemisphere falls to ~0.6 around day 7 (ecmwf.int forecast charts, 'Ocean wave forecast verification'). Curve shape between anchors is a judgment call."
+    source: "NOAA wave-ensemble verification (repository.library.noaa.gov/view/noaa/66621): Hs correlation ~0.95 on day 1, ~0.87 within week 1, below 0.70 after day 10, with most of the loss between days 4 and 10. ECMWF ensemble study at +240 h (arxiv.org/abs/1304.1354): anomaly correlation ~0.2 and peak events (>P97) uncorrelated. The weights are a judgment call anchored on those two; big events lose skill faster than the average sea state."
   prior:
     day_score: 12             # climatological expected day score when nothing is known
     day_sd: 22

@@ -57,10 +57,10 @@ sources:
       - id: "meteofrance_wave"
         label: "MFWAM"
         hs: "wave_height"
-        tp: "swell_wave_period"       # mean period (Tm01) of the primary swell partition: no peak period published
-        tp_factor: 1.12               # Tp ~ 1.1-1.2 x mean period for narrow swell; rule of thumb, shown as "est."
-        tp_fallback: "wave_period"
-        tp_fallback_factor: 1.17
+        tp: "wave_period"             # VTM10 mean period: MFWAM publishes no peak period
+        tp_factor: 1.17               # measured on live data 20 Dec 2026: ECMWF Tp / MFWAM mean period, median 1.17 (P10-P90 1.08-1.32, 315 h)
+        tp_fallback: "swell_wave_period"
+        tp_fallback_factor: 1.29
         dir: "wave_direction"
         swell_hs: "swell_wave_height"
         swell_tp: "swell_wave_period"

@@ -136,8 +136,13 @@ export function decideAlerts({ dash, state, cfg, now, test = false }) {
 export async function sendNtfy(alerts, { topic, server, click, log = console.log }) {
   const delivered = [];
   if (!alerts.length) return delivered;
+  topic = (topic ?? '').trim();
   if (!topic) {
     log(`ntfy: NTFY_TOPIC is not set, ${alerts.length} alert(s) not sent: ${alerts.map((a) => a.kind).join(', ')}`);
+    return delivered;
+  }
+  if (!/^[-_A-Za-z0-9]{1,64}$/.test(topic)) {
+    log('ntfy: NTFY_TOPIC is not a valid ntfy topic name. ntfy accepts only letters, digits, "-" and "_", 1-64 characters. Nothing sent.');
     return delivered;
   }
   for (const a of alerts) {
@@ -149,7 +154,10 @@ export async function sendNtfy(alerts, { topic, server, click, log = console.log
         signal: AbortSignal.timeout(20000),
       });
       if (res.ok) { delivered.push(a.key); log(`ntfy: sent ${a.kind} "${a.title}" (HTTP ${res.status})`); }
-      else log(`ntfy: ${a.kind} rejected, HTTP ${res.status}`);
+      else {
+        const body = await res.json().catch(() => ({}));
+        log(`ntfy: ${a.kind} rejected, HTTP ${res.status}, code ${body.code ?? '?'}: ${String(body.error ?? '').replaceAll(topic, '<topic>')}`);
+      }
     } catch (e) {
       log(`ntfy: ${a.kind} failed, ${e.name}: ${e.message}`);
     }

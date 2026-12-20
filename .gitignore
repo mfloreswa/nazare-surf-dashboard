@@ -1,5 +1,5 @@
 node_modules/
 .DS_Store
 site/data/latest.json
-data/
-_data/
+/data/
+/_data/

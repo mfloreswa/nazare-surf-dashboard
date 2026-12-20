@@ -1,5 +1,88 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nazaré · Praia do Norte</title></head>
-<body style="font:14px system-ui;background:#202225;color:#e6e7e9;padding:24px">
-<p>Nazaré dashboard: first data run in progress.</p></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Nazaré · Praia do Norte surf dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2325282c'/%3E%3Cpath d='M4 21c4-9 9-11 13-6 2 3 6 3 11-1' fill='none' stroke='%23f573a6' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script>
+  // apply the saved theme before first paint
+  try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>NAZARÉ <span>Praia do Norte</span></h1>
+    <p id="asof" class="asof">loading…</p>
+  </div>
+  <button id="theme" class="btn icon" type="button" aria-label="Switch between dark and light mode" title="Dark / light"></button>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main class="layout">
+  <section id="blocks" class="panel area-blocks" aria-labelledby="h-blocks">
+    <div class="panel-head">
+      <h2 id="h-blocks">Which block to book</h2>
+      <span class="hint">every 3–4 day stay, 25 Dec → 8 Jan, ranked</span>
+    </div>
+    <p id="call" class="call"></p>
+    <div id="blockcards" class="blockcards"></div>
+    <div class="strip-head"><span>Day by day</span><span id="striplegend" class="legend"></span></div>
+    <div id="daystrip" class="daystrip" role="listbox" aria-label="Pick a day"></div>
+    <p class="note" id="skillnote"></p>
+    <details class="more">
+      <summary>All ranked stays</summary>
+      <div class="tablewrap"><table id="blocktable" class="tbl"></table></div>
+    </details>
+  </section>
+
+  <section id="verdict" class="panel area-verdict" aria-labelledby="h-verdict">
+    <div class="panel-head"><h2 id="h-verdict">Day verdict</h2><span id="verdictday" class="hint"></span></div>
+    <div id="verdictbody"></div>
+  </section>
+
+  <section id="charts" class="panel area-charts" aria-labelledby="h-charts">
+    <div class="panel-head">
+      <h2 id="h-charts">Timeline</h2>
+      <div class="toolbar" role="group" aria-label="Time range">
+        <button class="btn seg" data-range="day" type="button">Day</button>
+        <button class="btn seg" data-range="block" type="button">Block</button>
+        <button class="btn seg" data-range="trip" type="button">Trip</button>
+        <button class="btn seg" data-range="all" type="button">All</button>
+        <button class="btn seg" id="tabletoggle" type="button" aria-pressed="false">Table</button>
+      </div>
+    </div>
+    <div id="readout" class="readout" aria-live="off"></div>
+    <div id="legend" class="legend chartlegend"></div>
+    <div id="chartwrap" class="chartwrap">
+      <div id="stack" class="stack"></div>
+      <div id="cross" class="cross" hidden></div>
+    </div>
+    <div id="tableview" class="tablewrap" hidden><table id="hourtable" class="tbl"></table></div>
+    <p class="note">Hourly, Lisbon time. Past ~5 days the models step 3–6 hourly, so hour-level detail is interpolation. Drag across the charts to read values.</p>
+  </section>
+
+  <section id="live" class="panel area-live" aria-labelledby="h-live">
+    <div class="panel-head"><h2 id="h-live">Right now</h2><span id="livetime" class="hint"></span></div>
+    <div id="livebody"></div>
+  </section>
+
+  <section id="links" class="panel area-links" aria-labelledby="h-links">
+    <div class="panel-head"><h2 id="h-links">Eyes on the water</h2><span class="hint">one tap</span></div>
+    <div id="linksbody"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <h2>Data freshness</h2>
+  <div id="fresh" class="fresh"></div>
+  <p class="note" id="footnote"></p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

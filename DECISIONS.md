@@ -49,6 +49,8 @@ Calls made during the one-shot build, with the reason for each. Newest thinking 
 31. **Morning brief goes out on the first run between 07:00 and 10:00 Lisbon**, because GitHub's scheduler is often late and sometimes skips a run.
 32. **The ntfy topic secret contained characters ntfy rejects.** Rather than leave every alert failing until the secret is re-entered, the sender publishes to the same string with everything except letters, digits, `-` and `_` removed. The topic is never logged. Replacing the secret with a clean value removes the guesswork.
 
+33a. **The schedule has two slots an hour (:23 and :53), not one.** In the first two hours after deployment GitHub fired neither of the two `:07` runs, while push and manual runs worked. GitHub documents that scheduled runs are delayed, and can be dropped, around the top of the hour. Two off-peak slots mean one dropped run costs 30 minutes, not an hour; dedupe keeps alerts from doubling.
+
 ## Things the build environment forced
 
 33. **The repository, its visibility, the Pages source and the secret were set by hand.** The session's GitHub access can push code and run workflows but cannot create repositories or touch Pages settings or secrets.

@@ -14,7 +14,7 @@ A throwaway tool for one trip (Lisbon 25 Dec 2026 → 8 Jan 2027): it ranks ever
 | Sun and golden hour (SunCalc at the Fort) | working |
 | Live buoy: Instituto Hidrográfico API | **blocked**: `api-features.hidrografico.pt` does not resolve from GitHub's runners, and its records list both Nazaré buoys as inactive |
 | Live buoy: NOAA NDBC relay | **no data**: no station off Iberia reports wave height there |
-| Live buoy: NOAA OSMC relay of GTS reports | working: Nazaré Costeira buoy (WMO 6200199), wave height only, hourly |
+| Live buoy: NOAA OSMC relay of GTS reports | working: Nazaré Costeira buoy (WMO 6200199), wave height only, hourly, 1–3 h behind real time |
 | Buoy peak period and direction | **not available** from any keyless feed; the "right now" panel takes them from the models |
 | ERA5 reanalysis (calibration only) | working; ends about 5 days before today |
 

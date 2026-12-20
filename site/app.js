@@ -261,11 +261,14 @@ function renderLive() {
   const state = L.on ? 'ON: teams likely out' : !L.daylight ? 'Dark: nobody out' : isNum(L.towin) && L.towin >= d.thresholds.towinPossible ? 'Possible' : 'Not on';
   body.append(el('div', { class: 'status', 'data-on': L.on ? '1' : '0' }, el('i'), `Surfers-out signal ${isNum(L.towin) ? L.towin : 0}% · ${state}`));
   const g = el('div', { class: 'livegrid', style: 'margin-top:8px' });
-  if (d.buoy.ok) {
-    const delta = isNum(L.hs) && isNum(L.modelHs) ? L.hs - L.modelHs : null;
+  if (d.buoy.ok && L.obs) {
+    const o = L.obs;
+    const pct = isNum(o.ratio) ? Math.round((o.ratio - 1) * 100) : null;
     g.append(
-      kv(`Buoy observed${d.buoy.distKm ? ` · ${d.buoy.distKm} km away` : ''}`, `${mft(L.hs)} @ ${L.tp ?? '–'} s`, `${d.buoy.station} · ${dirTxt(L.dir)} · ${ago(d.sources.buoy.latest, d.generatedAt)}`),
-      kv('Forecast for this hour', `${mft(L.modelHs)} @ ${L.modelTp} s`, delta == null ? '' : `observed ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} m vs models`));
+      kv(`Buoy observed · ${hm(o.t)}`, mft(o.hs), `${d.buoy.station}${d.buoy.distKm ? ` · ${d.buoy.distKm} km away` : ''} · ${ago(o.t, d.generatedAt)} · wave height only`),
+      kv('Models, same hour', mft(o.modelHs), pct == null ? '' : pct === 0 ? 'buoy matches the models' : `buoy reads ${Math.abs(pct)}% ${pct < 0 ? 'lower' : 'higher'}`),
+      kv('Sea now · buoy-corrected', `${mft(L.hs)} @ ${L.tp} s`, `${dirTxt(L.dir)} · period and direction from the models`),
+      kv('Sea state tier', L.tier ?? '–', isNum(L.face) && L.face >= 3 ? `est. faces ~${L.face} m (${ft(L.face)} ft)` : 'small'));
   } else {
     g.append(
       kv('Model nowcast (not observed)', `${mft(L.hs)} @ ${L.tp} s`, `${dirTxt(L.dir)} · est. faces ~${L.face ?? '–'} m`),

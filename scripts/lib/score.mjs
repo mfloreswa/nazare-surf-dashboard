@@ -277,14 +277,20 @@ export function buildDashboard({ raw, cfg, now, tide, sunFor, buoyHistory = [] }
   const nowI = Math.max(0, Math.min(n - 1, Math.floor((now - gridStart) / 3600)));
   const b = raw.buoy?.ok ? raw.buoy : null;
   const obs = b ? b.obs[b.obs.length - 1] : null;
-  const liveHs = obs?.hs ?? cons.hs[nowI];
-  const liveTp = obs?.tp ?? cons.tp[nowI];
-  const liveDir = obs?.dir ?? cons.dir[nowI];
+  // the buoy reports height only and arrives 1-3 h late: compare it with the models at its own hour, then
+  // carry that ratio forward to correct the models' current hour
+  const obsI = obs ? Math.max(0, Math.min(n - 1, Math.round((obs.t - gridStart) / 3600))) : null;
+  const modelAtObs = obsI == null ? null : cons.hs[obsI];
+  const ratio = obs && isNum(modelAtObs) && modelAtObs > 0.3 ? clamp(obs.hs / modelAtObs, 0.6, 1.5) : null;
+  const liveHs = isNum(cons.hs[nowI]) ? cons.hs[nowI] * (ratio ?? 1) : null;
+  const liveTp = cons.tp[nowI];
+  const liveDir = cons.dir[nowI];
   const liveSi = sizeIndex(liveHs, liveTp, liveDir, cfg);
   const liveTow = liveSi == null || cond[nowI] == null ? null : 100 * ramp(liveSi, sc.tow_in.si_zero, sc.tow_in.si_full) * cond[nowI];
   const live = {
-    t: now, basis: obs ? 'buoy' : 'model',
-    hs: round(liveHs, 1), tp: round(liveTp, 0), dir: round(liveDir, 0), hmax: obs?.hmax ?? null,
+    t: now, basis: ratio != null ? 'buoy' : 'model',
+    hs: round(liveHs, 1), tp: round(liveTp, 0), dir: round(liveDir, 0),
+    obs: obs ? { t: obs.t, hs: obs.hs, modelHs: round(modelAtObs, 1), ratio: round(ratio, 2) } : null,
     face: liveSi == null ? null : round(cfg.swell.size_index.face_k * liveSi, 0),
     tier: swellTier(liveHs, liveTp, liveDir, liveSi, cfg),
     modelHs: round(cons.hs[nowI], 1), modelTp: round(cons.tp[nowI], 0), modelDir: round(cons.dir[nowI], 0),

@@ -63,7 +63,7 @@ export function decideAlerts({ dash, state, cfg, now, test = false }) {
       alerts.push({
         key, kind: 'live', priority: 5, tags: ['surfer', 'rotating_light'],
         title: `ON NOW at Praia do Norte (tow-in ${L.towin}%)`,
-        message: `${L.basis === 'buoy' ? `Buoy ${dash.buoy.station}` : 'Model nowcast (no live buoy)'}: ${L.hs} m (${ft(L.hs)} ft) @ ${L.tp} s ${compass(L.dir)}. Wind ${compass(L.windDir)} ${L.wind} km/h (${kt(L.wind)} kt). ${today?.window ? `Best window ${today.window.label}.` : ''} Check the webcam.`,
+        message: `Sea now ~${L.hs} m (${ft(L.hs)} ft) @ ${L.tp} s ${compass(L.dir)}${L.basis === 'buoy' ? `, models corrected by the buoy (${dash.buoy.station} read ${L.obs.hs} m vs ${L.obs.modelHs} m forecast)` : ' (model nowcast, no live buoy)'}. Wind ${compass(L.windDir)} ${L.wind} km/h (${kt(L.wind)} kt). ${today?.window ? `Best window ${today.window.label}.` : ''} Check the webcam.`,
       });
     }
   }

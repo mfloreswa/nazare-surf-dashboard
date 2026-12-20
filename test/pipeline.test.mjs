@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import yaml from 'js-yaml';
+import { makeFixture } from './fixture.mjs';
+import { predictTide } from '../scripts/lib/tide.mjs';
+import { sunTimes } from '../scripts/lib/sun.mjs';
+import { buildDashboard, sizeIndex, swellTier, windFactor, tideFactor } from '../scripts/lib/score.mjs';
+import { decideAlerts } from '../scripts/lib/alerts.mjs';
+import { lisbonMidnight, lisbonParts, addDays, fmtHM, interp } from '../scripts/lib/util.mjs';
+
+const cfg = yaml.load(fs.readFileSync(new URL('../config.yaml', import.meta.url), 'utf8'));
+const NOW = Date.parse('2026-12-20T19:30:00Z') / 1000;
+
+function dashAt(now, opts) {
+  const raw = makeFixture(now, opts);
+  const today = lisbonParts(now).date;
+  const tide = predictTide(lisbonMidnight(addDays(today, -3)), lisbonMidnight(addDays(cfg.trip.leave, 2)));
+  return buildDashboard({ raw, cfg, now, tide, sunFor: (d) => sunTimes(d, cfg.location.fort.lat, cfg.location.fort.lon) });
+}
+
+test('Lisbon time helpers', () => {
+  assert.equal(new Date(lisbonMidnight('2026-12-25') * 1000).toISOString(), '2026-12-25T00:00:00.000Z'); // WET = UTC
+  assert.equal(new Date(lisbonMidnight('2026-07-01') * 1000).toISOString(), '2026-06-30T23:00:00.000Z'); // WEST = UTC+1
+});
+
+test('tide matches the published table for 25 Dec 2026 (within 10 min / 0.15 m)', () => {
+  const t0 = lisbonMidnight('2026-12-25');
+  const tide = predictTide(t0, t0 + 86400);
+  const got = tide.extremes.filter((e) => e.t >= t0 && e.t < t0 + 86400);
+  // seatemperatu.re table for Nazaré: H 03:08 3.4 m, L 09:25 0.3 m, H 15:38 3.1 m, L 21:39 0.4 m
+  const want = [['high', '03:08', 3.4], ['low', '09:25', 0.3], ['high', '15:38', 3.1], ['low', '21:39', 0.4]];
+  assert.equal(got.length, 4);
+  got.forEach((e, i) => {
+    const [type, hm, h] = want[i];
+    const [H, M] = hm.split(':').map(Number);
+    assert.equal(e.type, type);
+    assert.ok(Math.abs(e.t - (t0 + H * 3600 + M * 60)) <= 600, `${type} at ${fmtHM(e.t)} vs ${hm}`);
+    assert.ok(Math.abs(e.h - h) <= 0.15, `${type} height ${e.h} vs ${h}`);
+  });
+});
+
+test('sun times at the Fort on 25 Dec are a short winter day', () => {
+  const s = sunTimes('2026-12-25', cfg.location.fort.lat, cfg.location.fort.lon);
+  assert.equal(fmtHM(s.sunrise).slice(0, 2), '07');
+  assert.equal(fmtHM(s.sunset).slice(0, 2), '17');
+  assert.ok(s.goldenAmEnd > s.sunrise && s.goldenPmStart < s.sunset);
+});
+
+test('swell tiers follow the researched anchors', () => {
+  const tier = (hs, tp, dir) => swellTier(hs, tp, dir, sizeIndex(hs, tp, dir, cfg), cfg);
+  assert.equal(tier(5.4, 18, 300), 'XXL');   // record day, 2020-10-29
+  assert.equal(tier(4.5, 19, 300), 'BIG');   // 2025-12-13 contest: 50-60 ft, just under the XXL line
+  assert.equal(tier(3.0, 15, 300), 'BIG');   // BIG floor
+  assert.equal(tier(2.0, 12, 300), 'NO-GO');
+  assert.equal(tier(6.0, 10, 300), 'NO-GO'); // wind swell, whatever the height
+  assert.equal(tier(5.4, 18, 350), 'NO-GO'); // too northerly to focus
+  assert.equal(tier(9.0, 15, 300), 'BIG');   // huge but under 16 s: capped at BIG
+});
+
+test('direction weight is 1 inside 287-313 and falls away both sides', () => {
+  const w = (d) => interp(cfg.swell.direction_weight.anchors, d);
+  assert.equal(w(300), 1);
+  assert.ok(w(270) < w(285) && w(325) < w(315) && w(240) === 0.25 && w(350) === 0.25);
+});
+
+test('wind: light offshore is ideal, strong onshore is blown out', () => {
+  assert.equal(windFactor(15, 22, 90, cfg).factor, 1);
+  assert.equal(windFactor(6, 9, 290, cfg).sector, 'calm');
+  assert.ok(windFactor(36, 70, 340, cfg).factor <= 0.05); // Storm Diane, 20 Dec 2026
+  assert.ok(windFactor(12, 18, 290, cfg).factor < windFactor(12, 18, 90, cfg).factor);
+});
+
+test('tide: mid incoming scores best', () => {
+  assert.equal(tideFactor({ p: 0.6, rising: true }, cfg), 1);
+  assert.ok(tideFactor({ p: 0.05, rising: true }, cfg) < tideFactor({ p: 0.6, rising: false }, cfg));
+});
+
+test('dashboard: blocks are ranked, bands are sane, night scores are zero', () => {
+  const d = dashAt(NOW);
+  assert.equal(d.models.length, 3);
+  assert.equal(d.blocks.all.length, 13 + 12); // every 3- and 4-day stay between 25 Dec and 8 Jan
+  for (const b of d.blocks.all) assert.ok(b.lo <= b.score && b.score <= b.hi && b.lo >= 0 && b.hi <= 100);
+  assert.deepEqual(d.blocks.all.map((b) => b.rank), d.blocks.all.map((_, i) => i + 1));
+  assert.ok(d.blocks.top.length >= 1 && d.blocks.top.length <= 3);
+  const midnight = Math.round((lisbonMidnight('2026-12-26') - d.grid.t0) / 3600);
+  assert.equal(d.consensus.towin[midnight], 0);
+  const far = d.blocks.all.find((b) => b.noForecastDays === b.len);
+  assert.ok(far && Math.abs(far.score - cfg.blocks.prior.day_score) < 0.01, 'stays with no forecast fall back to the prior');
+});
+
+test('alerts: fire once, then stay quiet', () => {
+  const at = Date.parse('2026-12-26T07:10:00Z') / 1000; // 07:10 Lisbon, inside the trip
+  const dash = dashAt(at);
+  let state = {};
+  const first = decideAlerts({ dash, state, cfg, now: at });
+  assert.ok(first.alerts.some((a) => a.kind === 'brief'));
+  state = first.commit(first.alerts.map((a) => a.key));
+  const again = decideAlerts({ dash, state, cfg, now: at + 600 });
+  assert.equal(again.alerts.length, 0);
+  // undelivered alerts are not marked as sent
+  const retry = decideAlerts({ dash, state: {}, cfg, now: at });
+  const kept = retry.commit([]);
+  assert.equal(Object.keys(kept.sent).length, 0);
+});
+
+test('alerts: swell 24-72 h out, upgrade re-alerts, change detection uses the baseline', () => {
+  const at = Date.parse('2026-12-25T10:00:00Z') / 1000;
+  const dash = dashAt(at);
+  const r = decideAlerts({ dash, state: {}, cfg, now: at });
+  const swell = r.alerts.filter((a) => a.kind === 'swell');
+  for (const a of swell) {
+    const date = a.key.split('|')[1];
+    const day = dash.days.find((x) => x.date === date);
+    const ahead = (day.ref.t - at) / 3600;
+    assert.ok(ahead >= 24 && ahead <= 72 && day.inTrip);
+  }
+  let state = r.commit(r.alerts.map((a) => a.key));
+  assert.ok(state.baseline && !r.alerts.some((a) => a.kind === 'change'), 'first run only records a baseline');
+  // same forecast later: no change alert
+  const same = decideAlerts({ dash, state, cfg, now: at + 7 * 3600 });
+  assert.ok(!same.alerts.some((a) => a.kind === 'change'));
+  // flip one trip day's tier: change alert, then silence once delivered
+  const mutated = structuredClone(dash);
+  const target = mutated.days.find((x) => x.inTrip && x.tier);
+  target.tier = target.tier === 'NO-GO' ? 'BIG' : 'NO-GO';
+  const changed = decideAlerts({ dash: mutated, state, cfg, now: at + 7 * 3600 });
+  assert.ok(changed.alerts.some((a) => a.kind === 'change'));
+  state = changed.commit(changed.alerts.map((a) => a.key));
+  assert.ok(!decideAlerts({ dash: mutated, state, cfg, now: at + 14 * 3600 }).alerts.some((a) => a.kind === 'change'));
+});
+
+test('a dead buoy degrades to the model nowcast', () => {
+  const d = dashAt(NOW, { buoy: false });
+  assert.equal(d.buoy.ok, false);
+  assert.equal(d.live.basis, 'model');
+});

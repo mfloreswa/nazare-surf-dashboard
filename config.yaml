@@ -1,0 +1,283 @@
+# Nazaré / Praia do Norte surf dashboard: every threshold, URL and coordinate lives here.
+# Each threshold carries a `source`. Confidence levels and the full citation trail are in RESEARCH.md.
+# Units: heights m, periods s, directions degrees true ("coming from"), wind km/h, times Europe/Lisbon.
+
+site:
+  title: "Nazaré · Praia do Norte"
+  url: "https://mfloreswa.github.io/nazare-surf-dashboard/"
+  timezone: "Europe/Lisbon"
+
+trip:
+  arrive: "2026-12-25"        # land in Lisbon
+  leave: "2027-01-08"         # last possible day
+  block_lengths_days: [3, 4]  # candidate stays at Nazaré
+
+location:
+  fort:                       # Forte de São Miguel Arcanjo (lighthouse); used for sun times
+    lat: 39.6047
+    lon: -9.0853
+    source: "https://en.wikipedia.org/wiki/Fort_of_S%C3%A3o_Miguel_Arcanjo"
+  view_bearing_deg: 345       # Fort -> First Peak, looking N/NNW. Map geometry, not sourced (RESEARCH.md B6)
+  wave_points:                # deep-water sampling point for wave models; first one returning data wins
+    - { lat: 39.60, lon: -9.40 }   # ~27 km WSW of the Fort; every model's nearest node is open sea
+    - { lat: 39.60, lon: -9.60 }
+    - { lat: 39.60, lon: -9.20 }
+  wind_point: { lat: 39.605, lon: -9.095 }
+
+sources:
+  marine:
+    url: "https://marine-api.open-meteo.com/v1/marine"
+    docs: "https://open-meteo.com/en/docs/marine-weather-api"
+    forecast_days: 16
+    past_days: 3
+    max_models: 3
+    # One request per model, tried in order; the first `max_models` returning data are used.
+    # The models do not publish the same quantities (mapping read from the Open-Meteo server source):
+    #   hs / tp / dir   = which variable feeds the size index (total sea state, for cross-model consistency)
+    #   tp_factor       = multiplier turning a mean period into a peak-period estimate (1.0 = already peak)
+    #   swell_*         = primary swell partition, shown for reference where the model has one
+    models:
+      - id: "ecmwf_wam025"
+        label: "ECMWF WAM"
+        hs: "wave_height"
+        tp: "wave_peak_period"        # PP1D, true peak period
+        tp_factor: 1.0
+        dir: "wave_direction"
+        horizon_note: "15 d on 00/12Z runs"
+      - id: "ncep_gfswave025"
+        label: "GFS-Wave"
+        hs: "wave_height"
+        tp: "wave_period"             # PERPW = peak period of the dominant system in WW3 output
+        tp_factor: 1.0
+        dir: "wave_direction"
+        swell_hs: "swell_wave_height"
+        swell_tp: "swell_wave_period"
+        swell_dir: "swell_wave_direction"
+        horizon_note: "16 d"
+      - id: "meteofrance_wave"
+        label: "MFWAM"
+        hs: "wave_height"
+        tp: "swell_wave_period"       # mean period (Tm01) of the primary swell partition: no peak period published
+        tp_factor: 1.12               # Tp ~ 1.1-1.2 x mean period for narrow swell; rule of thumb, shown as "est."
+        tp_fallback: "wave_period"
+        tp_fallback_factor: 1.17
+        dir: "wave_direction"
+        swell_hs: "swell_wave_height"
+        swell_tp: "swell_wave_period"
+        swell_dir: "swell_wave_direction"
+        horizon_note: "10 d"
+      - id: "ncep_gfswave016"
+        label: "GFS-Wave 0.16"
+        hs: "wave_height"
+        tp: "wave_period"
+        tp_factor: 1.0
+        dir: "wave_direction"
+      - id: "dwd_gwam"
+        label: "DWD GWAM"
+        hs: "wave_height"
+        tp: "swell_wave_peak_period"
+        tp_factor: 1.0
+        tp_fallback: "wave_period"
+        tp_fallback_factor: 1.17
+        dir: "wave_direction"
+    variables: [wave_height, wave_direction, wave_period, wave_peak_period,
+                swell_wave_height, swell_wave_direction, swell_wave_period, swell_wave_peak_period,
+                wind_wave_height]
+    fallback_variables: [wave_height, wave_direction, wave_period]
+    meta_url: "https://marine-api.open-meteo.com/data/{model}/static/meta.json"   # model-run timestamps (best effort)
+    source: "Variable mapping per model: github.com/open-meteo/open-meteo (server source, commit 564ec0c). tp_factor: standard spectral-shape ratios (JONSWAP/PM), not a Nazaré measurement."
+  wind:
+    url: "https://api.open-meteo.com/v1/forecast"
+    docs: "https://open-meteo.com/en/docs"
+    forecast_days: 16
+    past_days: 3
+    cell_selection: "sea"     # the default land cell under-reads wind over the line-up
+    variables: [wind_speed_10m, wind_direction_10m, wind_gusts_10m, visibility, weather_code, precipitation, cloud_cover]
+  tide:
+    # Offline harmonic prediction (no API): TICON-4 constants for the Nazaré harbour gauge, 3 km from the beach.
+    station_file: "scripts/lib/tide_station_nazare.json"
+    station: "Nazaré tide gauge (39.586 N, 9.074 W), 50 constituents, record 2014-2025"
+    datum: "LAT"              # heights are metres above Lowest Astronomical Tide
+    step_minutes: 10
+    source: "TICON-4 (https://www.seanoe.org/data/00980/109129/), CC-BY-NC-4.0, predicted with @neaps/tide-predictor. Checked against two third-party tables for 25 Dec, 1/4/8 Jan: within 7 min and 0.13 m."
+  buoy:
+    max_age_hours: 6          # older than this = not "live"
+    candidates:               # tried in order until one returns a recent observation
+      - id: "ih_monican"
+        kind: "ih_features"
+        label: "Instituto Hidrográfico · Nazaré (MONICAN)"
+        url: "https://api-features.hidrografico.pt/collections/buoys_Fugro_oceanor_wavescan/items?f=json&limit=100"
+        match: "nazar"
+        page: "https://www.hidrografico.pt/boias"
+      - id: "ndbc_latest"
+        kind: "ndbc_latest"
+        label: "NOAA NDBC relay (nearest reporting wave buoy)"
+        url: "https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt"
+        bbox: { lat_min: 36.0, lat_max: 43.5, lon_min: -12.0, lon_max: -8.0 }
+        page: "https://www.ndbc.noaa.gov/"
+    nazare: { lat: 39.56, lon: -9.21 }   # Nazaré Costeira buoy site, 90 m depth
+
+# ---------------------------------------------------------------------------------------------
+# Swell thresholds. Applied to the primary swell partition where the model provides one, else to total sea.
+# Size index SI = Hs[m] x Tp[s] x w_dir x w_tp ; estimated largest set face ~= face_k x SI metres.
+swell:
+  basis: "prefer_swell_partition"
+  size_index:
+    face_k: 0.22              # m of face per unit SI; plausible 0.18-0.27
+    face_k_range: [0.18, 0.27]
+    source: "Calibrated on 3 press-quoted days (2020-10-29: 5.4 m@18 s -> 26.2 m; 2025-12-13: 4.5 m@19 s -> 15-18 m; 2026-12-20 claim). surfer.com/news/monster-nazare-swell-100-foot-waves-this-weekend ; scitechdaily.com/monster-waves-of-nazare-some-of-the-largest-waves-ever-surfed"
+  direction_weight:           # [deg, weight], linearly interpolated; outside the ends = first/last weight
+    anchors: [[250, 0.25], [262, 0.45], [277, 0.75], [287, 1.0], [313, 1.0], [320, 0.75], [332, 0.45], [342, 0.25]]
+    optimal: [285, 315]
+    source: "Band edges: Hope, Rainville et al. 2026 EGUsphere preprint (best focusing 275-315 deg), egusphere.copernicus.org/preprints/2026/egusphere-2026-2778 ; Surfline 'Mechanics of Nazaré' (WNW-NW best, NNW-N unfavourable). Weights between the edges are inferred."
+  period_weight:              # canyon focusing weakens at short period
+    min_s: 12                 # below this = wind swell, NO-GO whatever the height
+    full_s: 14                # at/above this, weight 1.0
+    weight_at_min: 0.6
+    source: "Rule of thumb from surf guides (>=14 s meaningful, 16-20 s 'supercharged'): portugalsurfspots.com/blog/why-are-the-waves-so-big-in-nazare ; physics direction from Instituto Hidrográfico 'Onda da Nazaré, como se forma'. Low confidence on the exact numbers."
+  tiers:
+    big:
+      si_min: 45              # ~10 m (33 ft) largest faces
+      hs_min_m: 3.0
+      tp_min_s: 12
+      source: "WSL run criterion 'consistent waves with a minimum of 25 feet on the face' (worldsurfleague.com/posts/562043) run back through the size index; lowest contest day 2025-02-18 ran at 25-35 ft faces."
+    xxl:
+      si_min: 90              # ~20 m (65 ft) largest faces
+      hs_min_m: 5.0
+      tp_min_s: 16
+      dir_range: [280, 320]
+      source: "Record day 2020-10-29: 5.4 m@18 s NW (Surf-Forecast hindcast via surfer.com) / >6 m@17 s (NASA Earth Observatory); 4.5 m@19 s gave 50-60 ft, just under the line."
+  storm_flag_hs_m: 7.5        # swell this big usually arrives with the storm itself: sessions doubtful
+  storm_flag_source: "Storm Diane 19-20 Dec 2026: 7-9.5 m @ 14-18 s NW with onshore gusts ~70 km/h, one tow wave reported. nacionale.com/en/articles/did-anyone-surf-nazare-storm-diane-nic-von-rupp-tow-in-wave"
+  min_hours_for_tier: 2       # daylight hours a model must hold a tier for the day to earn it
+
+# ---------------------------------------------------------------------------------------------
+# Wind. Direction = where the wind blows FROM. The beach faces ~285 deg, so E is straight offshore.
+wind:
+  beach_faces_deg: 285
+  # speed breakpoints (km/h): at/below `ideal` factor 1.0, at `workable` 0.7, at `marginal` 0.35, at `blown` 0.05
+  sectors:
+    - { name: "offshore",    from: 45,  to: 150, ideal: 20, workable: 35, marginal: 50, blown: 60 }
+    - { name: "cross-south", from: 150, to: 200, ideal: 12, workable: 22, marginal: 32, blown: 40 }
+    - { name: "onshore",     from: 200, to: 340, ideal: 8,  workable: 15, marginal: 25, blown: 32 }
+    - { name: "cross-north", from: 340, to: 45,  ideal: 10, workable: 20, marginal: 30, blown: 38 }
+  calm_kmh: 8                 # any direction at/below this counts as glassy
+  gust_downgrade_kmh: 45      # non-offshore gusts at/above this multiply the factor by 0.5
+  gust_blown_kmh: 60          # gusts at/above this from anywhere = blown out
+  source: "Sourced anchors only: offshore = NE-SE (windy.app spot stats; portugalsurfspots.com), onshore tolerance ~12 km/h (portugalsurfspots.com), ~70 km/h W-NW gusts / 36 km/h NNW = no session (Storm Diane, nacionale.com), strong offshore 'more challenging' (WSL 18 Feb 2025 report). Everything between those anchors is interpolated: low confidence."
+
+# Tide. p = position between the neighbouring low (0) and high (1) water.
+tide:
+  rules:                      # first match wins
+    - { when: "rising",  p_min: 0.35, p_max: 0.80, factor: 1.00 }
+    - { when: "falling", p_min: 0.40, p_max: 0.75, factor: 0.85 }
+    - { when: "any",     p_min: 0.15, p_max: 0.35, factor: 0.70 }
+    - { when: "any",     p_min: 0.80, p_max: 1.01, factor: 0.75 }
+    - { when: "any",     p_min: -0.01, p_max: 0.15, factor: 0.60 }
+  default_factor: 0.85
+  weight: 0.25                # tide moves the hourly score by at most this fraction
+  source: "Surfline spot guide (second-hand): 'mid incoming tide preferred, works across a wide range'; surfinginportugal.com 'around mid tide'. Guides disagree and none quantifies it: low confidence, hence the small weight."
+
+# Daylight. Tow-in needs light; mornings are the sourced preference.
+daylight:
+  ramp_after_sunrise_min: 45  # factor climbs 0.5 -> 1.0 over this
+  full_until_local: "13:00"
+  afternoon_factor: 0.85      # 13:00 -> late afternoon
+  late_from_local: "15:30"
+  late_factor: 0.6
+  last_minutes: 30            # final stretch before sunset
+  last_factor: 0.3
+  source: "WSL first calls 08:00-09:00 (worldsurfleague.com/posts/446097; redbull.com/int-en/nazare-tow-surfing-challenge); nazarewaves.com forecasts repeatedly name the morning; 13 Dec 2025 round two abandoned in 'fading evening light' (surfer.com)."
+
+visibility:                   # fog stops the jet skis and the spectating
+  clear_m: 5000               # factor 1.0 at/above
+  poor_m: 1000                # factor 0.5 between poor and clear, 0.1 below
+  source: "Fog delayed WSL runs on 12 Dec 2021 (to 14:30), 10 Feb 2022, 13 Dec 2025 and the 2018 Nazaré Challenge (nazarewaves.com/en/news/209; surfer.com). Factor values inferred."
+
+# ---------------------------------------------------------------------------------------------
+# Scores (0-100).
+#   size_factor  = ramp of SI from si_zero (0) to si_full (1)
+#   tow_in       = 100 x size_factor x wind x daylight x visibility x (1 - tide.weight x (1 - tide_factor))
+#   spectacle    = tow_in x (base + (1-base) x ramp of SI from big.si_min to xxl.si_min)
+score:
+  tow_in:
+    si_zero: 30               # below this nobody tows (paddle-size or smaller)
+    si_full: 55               # at/above this size is no longer the limiting factor
+    likely_min: 60            # label thresholds for the tow-in likelihood
+    possible_min: 30
+    source: "si_zero/si_full bracket the BIG line (SI 45 ~ WSL 25 ft criterion). Multiplicative form is a design choice: a flat clean day and a giant blown-out day both score ~0 (see DECISIONS.md)."
+  spectacle_base: 0.6         # a perfect minimum-BIG day scores 60% of a perfect XXL day
+  best_window:
+    min_hours: 2
+    keep_within: 0.8          # window = contiguous daylight hours scoring >= this fraction of the day's peak
+    min_score: 15             # below this, no session is expected and the window falls back to best light
+  day_window_hours: 3         # a day's score = best contiguous 3 h of spectacle score
+
+blocks:
+  day_weights: [0.6, 0.3, 0.1]   # best, 2nd and 3rd best day of the stay
+  risk_aversion: 0.5             # rank by expected score minus this x band half-width
+  # Forecast skill by lead time (days ahead -> weight on the forecast vs the climatological prior)
+  skill:
+    anchors: [[0, 1.0], [3, 0.95], [5, 0.8], [7, 0.55], [10, 0.3], [14, 0.12], [16, 0.08]]
+    low_skill_after_days: 7
+    source: "ECMWF wave-forecast verification: significant-wave-height anomaly correlation in the extratropical N. Hemisphere falls to ~0.6 around day 7 (ecmwf.int forecast charts, 'Ocean wave forecast verification'). Curve shape between anchors is a judgment call."
+  prior:
+    day_score: 12             # climatological expected day score when nothing is known
+    day_sd: 22
+    source: "Placeholder: winter-mean offshore Hs ~2.7 m, Tp ~11.6 s (LNEC, Figueira da Foz 1952-2010) and ~10-15 big days per Oct-Mar season (low-authority). ERA5 base rates could not be pulled from this build environment; see RESEARCH.md."
+  min_model_sd: 4             # floor on model spread so a single-model day never looks certain
+  single_model_sd: 12         # assumed spread when only one model reaches that day
+  top_n: 3
+  max_overlap_days: 2         # top-3 cards may share at most this many days
+
+# ---------------------------------------------------------------------------------------------
+alerts:
+  ntfy_server: "https://ntfy.sh"
+  swell_ahead:
+    min_hours: 24
+    max_hours: 72
+    min_tier: "BIG"
+    trip_days_only: true
+  live_now:
+    tow_in_min: 55            # buoy-driven tow-in score at/above this = "on now"
+    trip_days_only: false
+    once_per_hours: 12
+  morning_brief:
+    hour_local: 7
+    until_hour_local: 10      # if the 07:00 cron run is late or skipped, still send before this hour
+  change:
+    day_score_delta: 20       # a trip day's score moving this much vs the last alerted forecast
+    top_block_margin: 4       # new top block must beat the old one by this many points (stops flip-flopping)
+    min_hours_between: 6
+  keep_days: 30
+
+links:
+  webcams:
+    - { label: "MEO Beachcam · Fort, Praia do Norte", url: "https://beachcam.meo.pt/livecams/nazare-forte-sao-miguel-arcanjo/" }
+    - { label: "MEO Beachcam · Canhão view",          url: "https://beachcam.meo.pt/livecams/nazare-forte-sao-miguel-arcanjo-canhao-da-nazare/" }
+    - { label: "MEO Beachcam · Panoramic",            url: "https://beachcam.meo.pt/livecams/nazare-forte-sao-miguel-arcanjo-panoramica/" }
+    - { label: "YouTube live · Canhão da Nazaré",     url: "https://www.youtube.com/live/-R1nyIpjSwk" }
+    - { label: "Nazaré Waves · cams + local forecast", url: "https://nazarewaves.com/en/webcams" }
+    - { label: "Surfline · Nazaré report",            url: "https://www.surfline.com/surf-report/nazar-/58bdfa7882d034001252e3d8" }
+  instagram:
+    - { handle: "bigwavesnazare.oficial", note: "biggest local big-wave account" }
+    - { handle: "nazarewaves",            note: "local forecast + alerts" }
+    - { handle: "polvo32",                note: "Jorge Leal, Nazaré photographer" }
+    - { handle: "nazarejet",              note: "jet-ski safety crew" }
+    - { handle: "wsl",                    note: "contest Yellow/Green alerts" }
+    - { handle: "nicvonrupp",             note: "local charger" }
+    - { handle: "lucaschumbo",            note: "Lucas Chianca" }
+    - { handle: "sebastiansurfs",         note: "Sebastian Steudtner" }
+    - { handle: "justinedupont33",        note: "Justine Dupont" }
+    - { handle: "mcnamara_s",             note: "Garrett McNamara" }
+  info:
+    - { label: "WSL Big Wave alerts (Tudor Nazaré Big Wave Challenge)", url: "https://www.worldsurfleague.com/bigwave" }
+    - { label: "Câmara da Nazaré · notices, road closures",             url: "https://www.cm-nazare.pt/autarquia/noticias" }
+    - { label: "IPMA · coastal warnings",                               url: "https://www.ipma.pt/en/otempo/prev-sam/" }
+    - { label: "Instituto Hidrográfico · buoys",                        url: "https://www.hidrografico.pt/boias" }
+    - { label: "Instituto Hidrográfico · tide tables",                  url: "https://www.hidrografico.pt/mare" }
+
+fort:
+  hours: "10:00-18:00 (last entry 17:30), about €2; winter schedule published to 31 Dec 2026"
+  note: "The Fort opens ~2 h after sunrise: shoot first light from the free clifftop beside it. On a WSL contest day the Fort is closed and Sítio traffic is restricted."
+  source: "https://www.cm-nazare.pt/visitar/todos-os-eventos/evento/forte-de-sao-miguel ; https://executivedigest.sapo.pt/ondas-gigantes-estao-hoje-de-regresso-a-nazare-saiba-as-recomendacoes-da-organizacao/"

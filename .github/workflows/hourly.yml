@@ -1,0 +1,75 @@
+name: hourly
+
+# Fetch sources, score, deploy the site to GitHub Pages and send ntfy alerts.
+on:
+  schedule:
+    - cron: '7 * * * *'          # hourly, off the top of the hour
+  workflow_dispatch:
+    inputs:
+      test_notification:
+        description: 'Send a test ntfy notification'
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths-ignore: ['*.md']
+
+permissions:
+  contents: write                # run state is kept on the `data` branch
+  pages: write
+  id-token: write
+
+concurrency:
+  group: hourly
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+      - name: Restore previous run state (data branch)
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch --quiet --depth 1 origin data
+            git worktree add --quiet -B data _data FETCH_HEAD
+          else
+            git worktree add --quiet --orphan -b data _data
+          fi
+
+      - name: Build dashboard data and send alerts
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TEST_NOTIFICATION: ${{ (github.event_name == 'workflow_dispatch' && inputs.test_notification) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[test-notify]')) }}
+        run: node scripts/build.mjs --out site/data/latest.json --state _data/state.json --raw _data/raw.json
+
+      - name: Save run state (data branch)
+        run: |
+          cp site/data/latest.json _data/latest.json
+          cd _data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet -m "data: $(date -u +%FT%RZ)" || echo "nothing to commit"
+          git push --quiet origin data
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

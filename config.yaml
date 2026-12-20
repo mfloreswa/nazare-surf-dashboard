@@ -17,7 +17,7 @@ location:
     lat: 39.6047
     lon: -9.0853
     source: "https://en.wikipedia.org/wiki/Fort_of_S%C3%A3o_Miguel_Arcanjo"
-  view_bearing_deg: 345       # Fort -> First Peak, looking N/NNW. Map geometry, not sourced (RESEARCH.md B6)
+  view_bearing_deg: 345       # Fort -> First Peak, looking N/NNW. Map geometry, not sourced
   wave_points:                # deep-water sampling point for wave models; first one returning data wins
     - { lat: 39.60, lon: -9.40 }   # ~27 km WSW of the Fort; every model's nearest node is open sea
     - { lat: 39.60, lon: -9.60 }
@@ -127,10 +127,9 @@ sources:
     nazare: { lat: 39.56, lon: -9.21 }   # Nazaré Costeira buoy site, 90 m depth
 
 # ---------------------------------------------------------------------------------------------
-# Swell thresholds. Applied to the primary swell partition where the model provides one, else to total sea.
+# Swell thresholds. Applied to each model's total sea state (height, peak period, direction: see sources.marine.models).
 # Size index SI = Hs[m] x Tp[s] x w_dir x w_tp ; estimated largest set face ~= face_k x SI metres.
 swell:
-  basis: "prefer_swell_partition"
   size_index:
     face_k: 0.22              # m of face per unit SI; plausible 0.18-0.27
     face_k_range: [0.18, 0.27]

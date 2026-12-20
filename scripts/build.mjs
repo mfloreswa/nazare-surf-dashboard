@@ -5,6 +5,7 @@
 // Env: NTFY_TOPIC (secret), TEST_NOTIFICATION=true to send a test message.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import yaml from 'js-yaml';
 import { fetchAll } from './lib/fetch.mjs';
 import { predictTide } from './lib/tide.mjs';
@@ -58,7 +59,11 @@ if (raw.wind?.stale) dash.sources.wind.stale = true;
 writeJson(outFile, dash);
 
 // 3. alerts
-let nextState = { ...state, buoyHistory: dash.buoy.history, lastRun: now };
+// If the scoring rules changed since the last run, the stored forecast baseline is no longer comparable:
+// re-record it silently instead of reporting our own edit as a forecast change.
+const rulesHash = crypto.createHash('sha256').update(JSON.stringify([cfg.swell, cfg.wind, cfg.tide, cfg.daylight, cfg.visibility, cfg.score, cfg.blocks, cfg.sources.marine.models])).digest('hex').slice(0, 16);
+if (state.rulesHash !== rulesHash) { if (state.baseline) log('scoring rules changed since the last run: forecast-change baseline reset'); state.baseline = null; }
+let nextState = { ...state, rulesHash, buoyHistory: dash.buoy.history, lastRun: now };
 const test = String(process.env.TEST_NOTIFICATION ?? '').toLowerCase() === 'true';
 if (!flag('no-alerts')) {
   const { alerts, commit } = decideAlerts({ dash, state: nextState, cfg, now, test });

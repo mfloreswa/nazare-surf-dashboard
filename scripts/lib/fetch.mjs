@@ -212,7 +212,8 @@ async function buoyErddapBbox(c, cfg, log) {
   if (!ok.length) return { ok: false, error: `${rows.length} report(s) in the box, none from a moored buoy with wave height` };
   const nearest = ok.reduce((a, x) => (x.dist < a.dist ? x : a));
   const obs = ok.filter((x) => x.id === nearest.id).sort((a, x) => a.t - x.t).map((x) => ({ t: x.t, hs: Math.round(x.hs * 10) / 10, hmax: null, tp: null, dir: null }));
-  return { ok: true, station: `WMO ${nearest.id}`, lat: nearest.lat, lon: nearest.lon, distKm: Math.round(nearest.dist), obs };
+  const name = nearest.dist <= 5 ? `Nazaré Costeira buoy (WMO ${nearest.id})` : `WMO ${nearest.id}`;
+  return { ok: true, station: name, lat: nearest.lat, lon: nearest.lon, distKm: Math.round(nearest.dist), obs };
 }
 
 const BUOY_KINDS = { ih_features: buoyIhFeatures, ndbc_latest: buoyNdbcLatest, erddap_bbox: buoyErddapBbox };

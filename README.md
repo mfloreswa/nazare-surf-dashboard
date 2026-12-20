@@ -1,1 +1,25 @@
-# nazare-surf-dashboard
+# Nazaré · Praia do Norte surf dashboard
+
+**Live: https://mfloreswa.github.io/nazare-surf-dashboard/**
+
+A throwaway tool for one trip (Lisbon 25 Dec 2026 → 8 Jan 2027): it ranks every 3–4 day stay at Nazaré by expected big-wave conditions, gives each day a tier (NO-GO / BIG / XXL), a tow-in likelihood and the hours to be at the Forte de São Miguel Arcanjo, and sends phone alerts through ntfy. A GitHub Actions job runs hourly (`.github/workflows/hourly.yml`): it pulls three wave models (ECMWF WAM, NOAA GFS-Wave, Météo-France MFWAM) and wind from Open-Meteo, reads the Nazaré Costeira buoy through NOAA's GTS relay, computes the tide offline from published harmonic constants and the light with SunCalc, scores everything with the thresholds in `config.yaml`, deploys the static page in `site/` to GitHub Pages and publishes any due alert to the topic in the `NTFY_TOPIC` repository secret. All times are Lisbon time; heights are in m (ft), wind in km/h (kt). Thresholds and their sources are in `RESEARCH.md`, build choices in `DECISIONS.md`. To send a test alert, run the **hourly** workflow by hand from the Actions tab with "Send a test ntfy notification" ticked. To run the checks locally: `npm ci && npm test`.
+
+## Source status (20 Dec 2026)
+
+| Source | Status |
+|---|---|
+| Waves: ECMWF WAM, GFS-Wave, MFWAM (Open-Meteo Marine) | working; reach 14, 15 and 9 days ahead today |
+| Wind, visibility (Open-Meteo Forecast, sea cell) | working, 15 days |
+| Tide (TICON-4 constants, Nazaré gauge, computed offline) | working, whole trip; within 7 min / 0.13 m of two published tables |
+| Sun and golden hour (SunCalc at the Fort) | working |
+| Live buoy: Instituto Hidrográfico API | **blocked**: `api-features.hidrografico.pt` does not resolve from GitHub's runners, and its records list both Nazaré buoys as inactive |
+| Live buoy: NOAA NDBC relay | **no data**: no station off Iberia reports wave height there |
+| Live buoy: NOAA OSMC relay of GTS reports | working: Nazaré Costeira buoy (WMO 6200199), wave height only, hourly |
+| Buoy peak period and direction | **not available** from any keyless feed; the "right now" panel takes them from the models |
+| ERA5 reanalysis (calibration only) | working; ends about 5 days before today |
+
+Not verified from the build sandbox: the live URL itself (the sandbox cannot reach `github.io`; the deploy job reports success and the same files were rendered locally at 390 px and 1360 px), and the Instagram handles and webcam links (taken from search results, not opened).
+
+## Alerts
+
+Install the ntfy app (iOS / Android), tap **+**, and subscribe to the topic stored in the `NTFY_TOPIC` secret on the default server `ntfy.sh`. ntfy topic names accept only letters, digits, `-` and `_`; if the secret holds anything else, alerts go to the same string with those characters removed. Triggers: a BIG or XXL day 24–72 h out (trip dates), conditions on now, a 07:00 brief, and a meaningful forecast change including a new top block.

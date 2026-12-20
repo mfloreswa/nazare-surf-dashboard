@@ -226,16 +226,16 @@ blocks:
   day_weights: [0.6, 0.3, 0.1]   # best, 2nd and 3rd best day of the stay
   risk_aversion: 0.0             # rank by expected score; >0 would also penalise the band (see DECISIONS.md)
   agreement_sd_ref: 20           # model spread (score points) at which the forecast's weight is halved
-  call: { book_min: 40, lean_min: 22 }   # top-block score needed for a "book" / "lean" call
+  call: { book_min: 40, lean_min: 22 }   # top-block score for a "book" / "lean" call: with hindsight only ~15% of stays reach 40 and ~25% reach 22 (research/calibration.md)
   # Forecast skill by lead time (days ahead -> weight on the forecast vs the climatological prior)
   skill:
     anchors: [[0, 1.0], [3, 0.95], [5, 0.8], [7, 0.55], [10, 0.25], [14, 0.1], [16, 0.06]]
     low_skill_after_days: 7
     source: "NOAA wave-ensemble verification (repository.library.noaa.gov/view/noaa/66621): Hs correlation ~0.95 on day 1, ~0.87 within week 1, below 0.70 after day 10, with most of the loss between days 4 and 10. ECMWF ensemble study at +240 h (arxiv.org/abs/1304.1354): anomaly correlation ~0.2 and peak events (>P97) uncorrelated. The weights are a judgment call anchored on those two; big events lose skill faster than the average sea state."
   prior:
-    day_score: 12             # climatological expected day score when nothing is known
-    day_sd: 22
-    source: "Placeholder: winter-mean offshore Hs ~2.7 m, Tp ~11.6 s (LNEC, Figueira da Foz 1952-2010) and ~10-15 big days per Oct-Mar season (low-authority). ERA5 base rates could not be pulled from this build environment; see RESEARCH.md."
+    day_score: 10             # climatological expected day score when nothing is known
+    day_sd: 19
+    source: "Ten winters of ERA5 scored with this code, 20 Dec - 10 Jan, 2015/16-2025/26 (242 days): mean day score 9.2, sd 19.2; 19% of days reach BIG, 12% have tow-in >= 60%; a blind 3-4 day stay catches a BIG+ day about 1 time in 3 (research/calibration.md). Nudged up from 9.2 because ERA5 reads ~10% low against the operational models."
   min_model_sd: 4             # floor on model spread so a single-model day never looks certain
   single_model_sd: 12         # assumed spread when only one model reaches that day
   top_n: 3

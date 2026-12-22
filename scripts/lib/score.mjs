@@ -335,6 +335,8 @@ export function buildDashboard({ raw, cfg, now, tide, sunFor, buoyHistory = [] }
       dirOptimal: cfg.swell.direction_weight.optimal, stormHs: cfg.swell.storm_flag_hs_m,
       towinLikely: sc.tow_in.likely_min, towinPossible: sc.tow_in.possible_min, lowSkillDays: cfg.blocks.skill.low_skill_after_days,
       periodMin: cfg.swell.period_weight.min_s, periodFull: cfg.swell.period_weight.full_s,
+      // stay-score landmarks the page draws on its 0-100 scale
+      bookMin: cfg.blocks.call.book_min, leanMin: cfg.blocks.call.lean_min, typicalDay: cfg.blocks.prior.day_score,
     },
     links: cfg.links,
     fort: cfg.fort,

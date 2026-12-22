@@ -1,44 +1,122 @@
 <!doctype html>
+<!-- avoid-ai-design-ignore-file: K7
+     Keyboard focus styles live in style.css; the linter reads one file at a time. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>Nazaré · Praia do Norte surf dashboard</title>
+<title>Nazaré big-wave watch, Praia do Norte</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2325282c'/%3E%3Cpath d='M4 21c4-9 9-11 13-6 2 3 6 3 11-1' fill='none' stroke='%23f573a6' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="font.css">
 <link rel="stylesheet" href="style.css">
 <script>
   // apply the saved theme before first paint
   try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
-  // "simple" is the default view; "detailed" shows every chart, model and number
+  // "simple" (the overview) is the default view; "detailed" shows every chart, model and number
   try { document.documentElement.dataset.mode = localStorage.getItem('mode') === 'detailed' ? 'detailed' : 'simple'; } catch (e) { document.documentElement.dataset.mode = 'simple'; }
 </script>
 </head>
 <body>
 <header class="top">
   <div class="brand">
-    <h1>NAZARÉ <span>Praia do Norte</span></h1>
-    <p id="asof" class="asof">loading…</p>
+    <h1 class="ts-title">Nazaré, Praia&nbsp;do&nbsp;Norte</h1>
+    <p id="asof" class="asof">Loading the forecast</p>
   </div>
   <div class="tools">
     <div class="modeswitch" role="group" aria-label="Level of detail">
       <button class="btn seg" data-mode="simple" type="button">Overview</button>
       <button class="btn seg" data-mode="detailed" type="button">All data</button>
     </div>
-    <button id="theme" class="btn icon" type="button" aria-label="Switch between dark and light mode" title="Dark / light"></button>
+    <button id="theme" class="btn icon" type="button" aria-label="Switch between dark and light mode" title="Dark or light"></button>
   </div>
 </header>
 
-<div id="banner" class="banner" hidden></div>
+<div id="banner" class="banner" role="status" hidden></div>
 
-<main class="layout">
-  <section id="blocks" class="panel area-blocks" aria-labelledby="h-blocks">
-    <div class="panel-head">
-      <h2 id="h-blocks">Which days to book</h2>
-      <span class="hint adv">the best 3–4 day stays in your window</span>
-    </div>
-    <div id="ovblocks" class="simple"></div>
-    <div class="adv">
+<main>
+  <!-- ===================== Overview: one decision at a time ===================== -->
+  <div id="overview" class="simple">
+
+    <!-- 1. Should I book, and which stay? Evidence: every day of the window on one scale. -->
+    <section class="ts-spotlight" id="book" aria-labelledby="book-h">
+      <header class="title">
+        <h2 class="ts-title" id="book-h">Loading the forecast</h2>
+        <p class="lede" id="book-why"></p>
+      </header>
+      <p class="scope" id="book-scope"></p>
+      <div class="work">
+        <h3 class="block-h" id="outlook-h" data-tipkey="outlook">Chance surfers are out, day by day</h3>
+        <div id="outlook" class="outlook" role="listbox" aria-labelledby="outlook-h" aria-orientation="horizontal"></div>
+        <p id="daycap" class="daycap"></p>
+        <p id="outlook-note" class="fine"></p>
+      </div>
+      <div class="detail">
+        <h3 class="block-h" id="stays-h" data-tipkey="scoreband">Best stays so far</h3>
+        <div id="stays" class="stays"></div>
+        <div id="stays-axis" class="scale-axis" aria-hidden="true"></div>
+        <p id="stays-note" class="fine"></p>
+      </div>
+    </section>
+
+    <!-- 2. Which hours on the day I picked? Evidence: that day, hour by hour. -->
+    <section class="ts-spotlight" id="day" aria-labelledby="day-h">
+      <header class="title">
+        <h2 class="ts-title" id="day-h"></h2>
+      </header>
+      <div class="scope daynav">
+        <span id="day-scope"></span>
+        <span class="stepper">
+          <button id="prevday" class="btn icon" type="button" aria-label="Previous day"></button>
+          <button id="nextday" class="btn icon" type="button" aria-label="Next day"></button>
+        </span>
+      </div>
+      <div class="work">
+        <div id="plan" class="plan"></div>
+        <div id="hours" class="hours">
+          <h3 class="block-h" id="hours-h">Hour by hour</h3>
+          <p id="dayread" class="readline" aria-live="polite"></p>
+          <div id="daychart" class="daychart" tabindex="0" role="group" aria-label="Hour-by-hour chart. Use the left and right arrow keys to read each hour."></div>
+          <p id="daychart-note" class="fine"></p>
+        </div>
+      </div>
+      <div class="detail">
+        <dl id="facts" class="facts"></dl>
+        <p id="facts-note" class="fine"></p>
+      </div>
+    </section>
+
+    <!-- 3. What is happening right now, and where to see it. -->
+    <section class="ts-spotlight" id="now" aria-labelledby="now-h">
+      <header class="title">
+        <h2 class="ts-title" id="now-h">Right now</h2>
+      </header>
+      <p class="scope" id="now-time"></p>
+      <div class="work">
+        <p id="now-line" class="nowline"></p>
+        <p id="now-sub" class="nowsub"></p>
+      </div>
+      <div class="detail">
+        <h3 class="block-h">Other live views</h3>
+        <ul id="cam-more" class="linklist"></ul>
+        <details class="more">
+          <summary>Instagram accounts, contest alerts and weather warnings</summary>
+          <ul id="link-more" class="linklist"></ul>
+        </details>
+      </div>
+      <div class="actions">
+        <a id="cam-main" class="ts-button" target="_blank" rel="noopener noreferrer" href="#now">Watch the Fort webcam</a>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================== All data: every model, chart and number ===================== -->
+  <div id="alldata" class="layout adv">
+    <section id="blocks" class="panel area-blocks" aria-labelledby="h-blocks">
+      <div class="panel-head">
+        <h2 id="h-blocks">Which days to book</h2>
+        <span class="hint">the best 3 to 4 day stays in your window</span>
+      </div>
       <p id="call" class="call"></p>
       <div id="blockcards" class="blockcards"></div>
       <div class="strip-head"><span>Day by day</span><span id="striplegend" class="legend"></span></div>
@@ -48,49 +126,44 @@
         <summary>All ranked stays</summary>
         <div class="tablewrap"><table id="blocktable" class="tbl"></table></div>
       </details>
-    </div>
-  </section>
+    </section>
 
-  <section id="verdict" class="panel area-verdict" aria-labelledby="h-verdict">
-    <div class="panel-head"><h2 id="h-verdict">The day you picked</h2><span id="verdictday" class="hint adv"></span></div>
-    <div class="simple">
-      <div id="ovstrip" class="daystrip" role="listbox" aria-label="Pick a day"></div>
-      <p id="ovcaption" class="caption"></p>
-    </div>
-    <div id="verdictbody"></div>
-  </section>
+    <section id="verdict" class="panel area-verdict" aria-labelledby="h-verdict">
+      <div class="panel-head"><h2 id="h-verdict">The day you picked</h2><span id="verdictday" class="hint"></span></div>
+      <div id="verdictbody"></div>
+    </section>
 
-  <section id="charts" class="panel area-charts" aria-labelledby="h-charts">
-    <div class="panel-head">
-      <h2 id="h-charts">Hour by hour</h2>
-      <div class="toolbar" role="group" aria-label="Time range">
-        <button class="btn seg" data-range="day" type="button">Day</button>
-        <button class="btn seg" data-range="block" type="button">Block</button>
-        <button class="btn seg adv" data-range="trip" type="button">Trip</button>
-        <button class="btn seg" data-range="all" type="button">All</button>
-        <button class="btn seg adv" id="tabletoggle" type="button" aria-pressed="false">Table</button>
+    <section id="charts" class="panel area-charts" aria-labelledby="h-charts">
+      <div class="panel-head">
+        <h2 id="h-charts">Hour by hour</h2>
+        <div class="toolbar" role="group" aria-label="Time range">
+          <button class="btn seg" data-range="day" type="button">Day</button>
+          <button class="btn seg" data-range="block" type="button">Stay</button>
+          <button class="btn seg" data-range="trip" type="button">Trip</button>
+          <button class="btn seg" data-range="all" type="button">All</button>
+          <button class="btn seg" id="tabletoggle" type="button" aria-pressed="false">Table</button>
+        </div>
       </div>
-    </div>
-    <div id="readout" class="readout" aria-live="off"></div>
-    <div id="legend" class="legend chartlegend adv"></div>
-    <div id="chartwrap" class="chartwrap">
-      <div id="stack" class="stack"></div>
-      <div id="cross" class="cross" hidden></div>
-    </div>
-    <div id="tableview" class="tablewrap" hidden><table id="hourtable" class="tbl"></table></div>
-    <p id="chartcaption" class="caption simple"></p>
-    <p class="note adv">Hourly, Lisbon time. Past ~5 days the models step 3–6 hourly, so hour-level detail is interpolation. Drag across the charts to read values.</p>
-  </section>
+      <div id="readout" class="readout" aria-live="off"></div>
+      <div id="legend" class="legend chartlegend"></div>
+      <div id="chartwrap" class="chartwrap">
+        <div id="stack" class="stack"></div>
+        <div id="cross" class="cross" hidden></div>
+      </div>
+      <div id="tableview" class="tablewrap" hidden><table id="hourtable" class="tbl"></table></div>
+      <p class="note">Hourly, Lisbon time. Past about 5 days the models step 3 to 6 hourly, so hour-level detail is interpolation. Drag across the charts to read values.</p>
+    </section>
 
-  <section id="live" class="panel area-live" aria-labelledby="h-live">
-    <div class="panel-head"><h2 id="h-live">Right now</h2><span id="livetime" class="hint"></span></div>
-    <div id="livebody"></div>
-  </section>
+    <section id="live" class="panel area-live" aria-labelledby="h-live">
+      <div class="panel-head"><h2 id="h-live">Right now</h2><span id="livetime" class="hint"></span></div>
+      <div id="livebody"></div>
+    </section>
 
-  <section id="links" class="panel area-links" aria-labelledby="h-links">
-    <div class="panel-head"><h2 id="h-links">See it for yourself</h2><span class="hint adv">webcams and people who post from the cliff</span></div>
-    <div id="linksbody"></div>
-  </section>
+    <section id="links" class="panel area-links" aria-labelledby="h-links">
+      <div class="panel-head"><h2 id="h-links">See it for yourself</h2><span class="hint">webcams and people who post from the cliff</span></div>
+      <div id="linksbody"></div>
+    </section>
+  </div>
 </main>
 
 <footer class="foot">

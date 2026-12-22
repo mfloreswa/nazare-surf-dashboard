@@ -405,14 +405,16 @@ function bookingCall(blocks, days, cfg) {
   const seen = tripDays.filter((d) => d.nModels > 0);
   const horizon = seen.length ? seen[seen.length - 1].date : null;
   const unseen = tripDays.length - seen.length;
-  const bestTxt = best?.tier && best.tier !== 'NO-GO' ? `${best.tier} on ${fmtDay(best.date)} (${best.agree}/${best.nModels} models, ${best.lead} d out)` : null;
-  const far = best && best.lead > cfg.blocks.skill.low_skill_after_days ? ' That is beyond ~7 days: expect it to move.' : '';
-  if (top.score >= C.book_min && bestTxt) return { level: 'book', block: top.rank, text: `Book ${label}: ${bestTxt}, score ${top.score} (band ${top.lo}–${top.hi}).${far}` };
-  if (top.score >= C.lean_min && bestTxt) return { level: 'lean', block: top.rank, text: `Lean ${label}: ${bestTxt}, score ${top.score} (band ${top.lo}–${top.hi}). Not firm enough to lock in.${far}` };
+  // plain-language sentences: the page shows BOOK / LEAN / HOLD as a label in front of them
+  const bestTxt = best?.tier && best.tier !== 'NO-GO' ? `A ${best.tier} day is forecast for ${fmtDay(best.date)}: ${best.agree} of ${best.nModels} forecasts agree, ${best.lead} day${best.lead === 1 ? '' : 's'} out` : null;
+  const far = best && best.lead > cfg.blocks.skill.low_skill_after_days ? ' That is more than a week away, so expect it to move.' : '';
+  const range = `Score ${top.score} of 100, likely range ${top.lo}–${top.hi}.`;
+  if (top.score >= C.book_min && bestTxt) return { level: 'book', block: top.rank, text: `Book ${label}. ${bestTxt}. ${range}${far}` };
+  if (top.score >= C.lean_min && bestTxt) return { level: 'lean', block: top.rank, text: `${label} looks best so far, but it is not firm enough to lock in. ${bestTxt}. ${range}${far}` };
   const anyBig = seen.some((d) => d.tier === 'BIG' || d.tier === 'XXL');
   return {
     level: 'hold', block: top.rank,
-    text: `Hold: no block stands out yet. ${anyBig ? 'A BIG day shows but conditions or model agreement are weak.' : `Nothing BIG is forecast for ${fmtDay(cfg.trip.arrive)}${horizon ? ` → ${fmtDay(horizon)}` : ''}.`}${unseen ? ` ${unseen} trip day${unseen > 1 ? 's are' : ' is'} still beyond the models' reach, so later blocks score on climatology alone.` : ''}`,
+    text: `Don't book yet. ${anyBig ? 'A big day shows up, but the wind is wrong or the forecasts disagree.' : `No big-wave day is forecast for ${fmtDay(cfg.trip.arrive)}${horizon ? ` → ${fmtDay(horizon)}` : ''}.`}${unseen ? ` The last ${unseen} day${unseen > 1 ? 's' : ''} of your window ${unseen > 1 ? 'are' : 'is'} too far out to forecast, so later stays are ranked only on what is typical for the season.` : ''}`,
   };
 }
 

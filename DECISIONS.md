@@ -32,6 +32,10 @@ Calls made during the one-shot build, with the reason for each. Newest thinking 
 20. **Best window = contiguous daylight hours within 80% of the day's peak tow-in score**, at least 2 h, clipped to sunrise and sunset. The Fort's opening hours do not gate it: the clifftop beside the Fort is free and open, and the page says when the Fort itself opens.
 21. **Light is reported, not scored.** Golden hour is shaded on every chart and the verdict says how the scene is lit, but the window follows the surfing. From the Fort you never shoot into the sun in late December, so there is no bad-light hour to avoid.
 
+21a. **The page opens in a Simple view; Detailed is one tap away** (added 22 Dec after the owner found the first version too busy). Simple shows the call, three stays, the day strip, one verdict with three plain-language tiles, and three charts (chance surfers are out, wave height as one averaged line with the spread, wind). Detailed is the original terminal-density view: every model, period, direction, tide, the hourly table and the full ranking. The choice is remembered on the device.
+21b. **Every non-obvious term explains itself**: hover with a mouse, tap on a phone, focus with a keyboard. The wording lives in one list (`TIPS` in `site/app.js`). Terms keep a dotted underline so it is visible that they can be asked about. Chart titles moved out of the SVG into HTML so they can carry explanations too.
+21c. **Under HOLD the page opens on the next day of the trip**, not on the "best day" of a top block that is ranked on climatology. A day below BIG that still has a window is labelled "Best bet, if you go anyway".
+
 ## Block picker
 
 22. **Rank by expected score, not by score minus a risk penalty.** The first version ranked by `mean − 0.5 × band` and put a near-certain flat block first. For someone choosing when to go, a known dud is worse than an open question. `risk_aversion` is still in config, set to 0.

@@ -254,10 +254,10 @@ alerts:
     once_per_hours: 12
   morning_brief:
     hour_local: 7
-    until_hour_local: 10      # if the 07:00 cron run is late or skipped, still send before this hour
+    until_hour_local: 12      # GitHub runs the schedule every ~4 h in practice (gaps up to 9 h seen), so the brief goes out on the first run in 07:00-12:00
   change:
-    day_score_delta: 20       # a trip day's score moving this much vs the last alerted forecast
-    top_block_margin: 4       # new top block must beat the old one by this many points (stops flip-flopping)
+    day_score_delta: 20       # a trip day's lead-discounted score (forecast pulled toward climatology by lead time and model spread) moving this much vs the last alerted forecast
+    top_block_margin: 4       # new top block must beat the old one by this many points; only checked while the call is LEAN or BOOK
     min_hours_between: 6
   keep_days: 30
 

@@ -14,11 +14,20 @@ function verdictLine(d) {
   return `${d.tier} · tow-in ${d.towin ?? 0}% · ${describeDay(d)}. ${win}`;
 }
 
+const SNAPSHOT_VERSION = 2;
+
+/**
+ * What a change alert compares. `exp` is the lead-discounted score the block ranking uses (the forecast pulled
+ * toward climatology by lead time and model disagreement), so a day 13 days out flickering between 0 and 50
+ * barely moves it, while the same swing 3 days out moves it a lot.
+ */
 function snapshot(dash) {
   const top = dash.blocks.all[0];
+  const exp = {};
+  for (const b of dash.blocks.all) for (const x of b.days) exp[x.date] = x.exp;
   const days = {};
-  for (const d of dash.days) if (d.inTrip && d.tier) days[d.date] = { tier: d.tier, score: d.score };
-  return { t: dash.generatedAt, topBlock: top ? blockKey(top) : null, topScore: top?.score ?? null, days };
+  for (const d of dash.days) if (d.inTrip && d.tier) days[d.date] = { tier: d.tier, score: d.score, exp: exp[d.date] ?? null, lead: d.lead };
+  return { v: SNAPSHOT_VERSION, t: dash.generatedAt, call: dash.blocks.call?.level ?? 'hold', topBlock: top ? blockKey(top) : null, topScore: top?.score ?? null, days };
 }
 
 /** Decide which alerts are due. Returns the alerts and a function that folds delivery results into state. */
@@ -85,24 +94,33 @@ export function decideAlerts({ dash, state, cfg, now, test = false }) {
   const snap = snapshot(dash);
   let baseline = state.baseline ?? null;
   let changeAlert = null;
-  if (!baseline) {
-    baseline = snap; // first run: remember, say nothing
+  if (!baseline || baseline.v !== SNAPSHOT_VERSION) {
+    baseline = snap; // first run, or a baseline in an older format: remember, say nothing
   } else {
     const changes = [];
-    if (snap.topBlock && baseline.topBlock && snap.topBlock !== baseline.topBlock) {
+    const actionable = (lvl) => lvl === 'lean' || lvl === 'book';
+    const CALL = { book: 'BOOK', lean: 'LEAN', hold: 'HOLD' };
+    // (a) the booking call changed level: always worth a message, up or down
+    if (snap.call !== baseline.call) {
+      changes.push(`Call ${CALL[baseline.call] ?? baseline.call} → ${CALL[snap.call] ?? snap.call}${top ? `: ${blockLabel(top)}, score ${top.score} (band ${top.lo}–${top.hi})` : ''}`);
+    } else if (actionable(snap.call) && snap.topBlock && baseline.topBlock && snap.topBlock !== baseline.topBlock) {
+      // (b) same call, different top block: only while there is a block worth booking. Under HOLD the top
+      //     block is ranked on climatology and reshuffles as days enter the horizon, which is not news.
       const old = dash.blocks.all.find((b) => blockKey(b) === baseline.topBlock);
       if (!old || top.score >= old.score + A.change.top_block_margin) {
         changes.push(`Top block is now ${blockLabel(top)} (score ${top.score}, band ${top.lo}–${top.hi})${old ? `, was ${blockLabel(old)} (now ${old.score})` : ''}`);
       }
     }
+    // (c) a trip day moved: on the lead-discounted score, or a tier flip inside the skilful range
+    const prior = cfg.blocks.prior.day_score;
+    const near = cfg.blocks.skill.low_skill_after_days;
     for (const [date, cur] of Object.entries(snap.days)) {
       const was = baseline.days?.[date];
-      if (!was) {
-        if (TIER_RANK[cur.tier] >= 1) changes.push(`${shortDay(date)} enters the forecast as ${cur.tier}`);
-        continue;
-      }
-      if (was.tier !== cur.tier) changes.push(`${shortDay(date)}: ${was.tier} → ${cur.tier}`);
-      else if (isNum(was.score) && isNum(cur.score) && Math.abs(cur.score - was.score) >= A.change.day_score_delta) changes.push(`${shortDay(date)} score ${Math.round(was.score)} → ${Math.round(cur.score)}`);
+      const wasExp = isNum(was?.exp) ? was.exp : prior; // a day new to the horizon starts from climatology
+      const moved = isNum(cur.exp) && Math.abs(cur.exp - wasExp) >= A.change.day_score_delta;
+      const flipped = was && was.tier !== cur.tier && cur.lead <= near;
+      if (flipped) changes.push(`${shortDay(date)} (${cur.lead} d out): ${was.tier} → ${cur.tier}`);
+      else if (moved) changes.push(`${shortDay(date)} (${cur.lead} d out): ${cur.tier}, expected score ${Math.round(wasExp)} → ${Math.round(cur.exp)}`);
     }
     const lastChange = state.lastChangeAlert ?? 0;
     if (changes.length && now - lastChange >= A.change.min_hours_between * 3600) {
@@ -113,7 +131,7 @@ export function decideAlerts({ dash, state, cfg, now, test = false }) {
       };
       alerts.push(changeAlert);
     } else if (!changes.length) {
-      // quietly learn days that entered the horizon as NO-GO, so they don't count as changes later
+      // quietly learn days that have just entered the horizon, so they are compared from here on
       baseline = { ...baseline, days: { ...snap.days, ...baseline.days } };
     }
   }

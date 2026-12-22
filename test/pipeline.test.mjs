@@ -132,6 +132,53 @@ test('alerts: swell 24-72 h out, upgrade re-alerts, change detection uses the ba
   assert.ok(!decideAlerts({ dash: mutated, state, cfg, now: at + 14 * 3600 }).alerts.some((a) => a.kind === 'change'));
 });
 
+test('change alerts ignore far-out flicker and HOLD reshuffles, but report a call change', () => {
+  const at = Date.parse('2026-12-22T15:00:00Z') / 1000; // outside the brief window, before the trip
+  const base = dashAt(at);
+  base.blocks.call = { level: 'hold', text: 'Hold: nothing stands out.' };
+  const state0 = decideAlerts({ dash: base, state: {}, cfg, now: at });
+  const state = state0.commit([]);
+  const changeOf = (dash) => decideAlerts({ dash, state, cfg, now: at + 7 * 3600 }).alerts.find((a) => a.kind === 'change');
+  const setExp = (dash, date, exp) => { for (const b of dash.blocks.all) for (const x of b.days) if (x.date === date) x.exp = exp; };
+
+  // a day 12+ days out swings 40 raw points and flips tier: its discounted score barely moves, so no alert
+  const far = structuredClone(base);
+  const farDay = far.days.find((x) => x.inTrip && x.tier && x.lead >= 12);
+  assert.ok(farDay, 'fixture has a forecast day at least 12 days out');
+  farDay.score = (farDay.score ?? 0) + 40;
+  farDay.tier = farDay.tier === 'NO-GO' ? 'BIG' : 'NO-GO';
+  setExp(far, farDay.date, far.blocks.all.flatMap((b) => b.days).find((x) => x.date === farDay.date).exp + 4);
+  assert.equal(changeOf(far), undefined);
+
+  // the same tier flip 5 days out is news
+  const nearDash = structuredClone(base);
+  const nearDay = nearDash.days.find((x) => x.inTrip && x.tier && x.lead <= 7);
+  nearDay.tier = nearDay.tier === 'NO-GO' ? 'BIG' : 'NO-GO';
+  assert.match(changeOf(nearDash).message, new RegExp(`${nearDay.lead} d out`));
+
+  // under HOLD, a different top block is a climatology reshuffle: silent
+  const shuffled = structuredClone(base);
+  [shuffled.blocks.all[0], shuffled.blocks.all[1]] = [shuffled.blocks.all[1], shuffled.blocks.all[0]];
+  shuffled.blocks.all[0].score += 10;
+  assert.equal(changeOf(shuffled), undefined);
+
+  // the call changing level always alerts
+  const lean = structuredClone(base);
+  lean.blocks.call = { level: 'lean', text: 'Lean ...' };
+  assert.match(changeOf(lean).message, /Call HOLD → LEAN/);
+
+  // a baseline saved in the old format is replaced silently, not compared
+  const legacy = { ...state, baseline: { topBlock: 'x|y', topScore: 1, days: {} } };
+  assert.ok(!decideAlerts({ dash: lean, state: legacy, cfg, now: at + 7 * 3600 }).alerts.some((a) => a.kind === 'change'));
+});
+
+test('morning brief still goes out on a late first run of the day', () => {
+  const late = Date.parse('2026-12-26T11:40:00Z') / 1000; // 11:40 Lisbon
+  assert.ok(decideAlerts({ dash: dashAt(late), state: {}, cfg, now: late }).alerts.some((a) => a.kind === 'brief'));
+  const tooLate = Date.parse('2026-12-26T12:05:00Z') / 1000;
+  assert.ok(!decideAlerts({ dash: dashAt(tooLate), state: {}, cfg, now: tooLate }).alerts.some((a) => a.kind === 'brief'));
+});
+
 test('a dead buoy degrades to the model nowcast', () => {
   const d = dashAt(NOW, { buoy: false });
   assert.equal(d.buoy.ok, false);

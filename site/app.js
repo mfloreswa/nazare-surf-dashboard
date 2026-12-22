@@ -271,9 +271,9 @@ function renderBook() {
   const likely = th.towinLikely;
   const yTop = (p) => `calc(var(--lab) + var(--val) + var(--H) * ${(1 - p / 100).toFixed(3)})`;
   box.append(
-    el('span', { class: 'oy', style: `top:${yTop(100)}`, text: '100' }),
-    el('span', { class: 'oy', style: `top:${yTop(likely)}`, text: String(likely) }),
-    el('span', { class: 'oy', style: `top:${yTop(0)}`, text: '0' }),
+    el('span', { class: 'oy', style: `top:${yTop(100)}`, text: '100%' }),
+    el('span', { class: 'oy mid', style: `top:${yTop(likely)}`, text: `${likely}%` }),
+    el('span', { class: 'oy', style: `top:${yTop(0)}`, text: '0%' }),
     el('span', { class: 'oline', style: `top:${yTop(likely)}` }));
   let lastMonth = null;
   const group = (list, label) => {
@@ -356,17 +356,17 @@ function renderDay() {
     el('p', { class: 'when-l' }, P.marginal ? 'Best bet, if you go anyway' : 'When to be at the Fort', info('window')),
     el('p', { class: 'when-v', text: P.value }),
     el('p', { class: 'why', text: P.why }));
-  if (x.tier) plan.append(el('div', { class: 'meter' },
-    el('div', { class: 'row' }, el('span', {}, 'Chance surfers are out', info('towin')), el('b', { text: isNum(x.towin) ? `${x.towin}%, ${P.level}` : '–' })),
-    el('div', { class: 'track', 'data-level': P.level, role: 'img', 'aria-label': `Chance surfers are out: ${x.towin ?? 0} percent` }, el('i', { style: `width:${x.towin ?? 0}%` }))));
   if (x.storm) plan.append(el('p', { class: 'flag' }, el('b', { text: 'Storm-size sea. ' }), stormText(th)));
 
   $('hours').hidden = !x.tier;
+  $('day').classList.toggle('nohours', !x.tier);
   if (x.tier) renderDayChart();
 
   const r = x.ref, s = x.sun;
   const facts = clear($('facts'));
   const fact = (label, tipKey, main, sub) => facts.append(el('dt', { text: label, tip: tipKey }), main ? el('dd', {}, el('b', { text: main }), sub ? el('small', { text: sub }) : null) : el('dd', { class: 'plain', text: sub }));
+  if (x.tier) facts.append(el('dt', { text: 'Surfers out', tip: 'towin' }), el('dd', {}, el('b', { text: isNum(x.towin) ? `${x.towin}% chance, ${P.level}` : '–' }),
+    el('div', { class: 'track', 'data-level': P.level, role: 'img', 'aria-label': `Chance surfers are out: ${x.towin ?? 0} percent` }, el('i', { style: `width:${x.towin ?? 0}%` }))));
   if (r) {
     fact('Waves', 'waves', `${mft(r.hs)}, ${r.tp} s apart`, `from the ${compass(r.dir)}${isNum(r.face) && r.face >= 3 ? `; breaking waves about ${Math.round(r.face)} m (${ft(r.face)} ft)` : ''}`);
     fact('Wind', 'wind', isNum(r.wind) ? `${compass(r.windDir)} ${kk(r.wind)}` : '–', windWord(r.windSector));
@@ -461,7 +461,7 @@ function renderDayChart() {
   ribbon(I.map((i) => (d.consensus.n[i] >= 2 && isNum(d.consensus.hsMax[i]) ? yw(d.consensus.hsMax[i]) : null)), I.map((i) => (d.consensus.n[i] >= 2 && isNum(d.consensus.hsMin[i]) ? yw(d.consensus.hsMin[i]) : null)), 'fill:var(--band)');
   line(I.map((i) => (isNum(d.consensus.hs[i]) ? yw(d.consensus.hs[i]) : null)), 'stroke:var(--ink);stroke-width:2.25');
   const obs = d.buoy.history.filter((o) => isNum(o.hs) && o.t >= T0 && o.t <= T1);
-  for (const o of obs) svg.append(sv('circle', { cx: X(o.t), cy: yw(o.hs), r: 3.5, style: 'fill:var(--ink);stroke:var(--page);stroke-width:2' }));
+  for (const o of obs) svg.append(sv('circle', { cx: X(o.t), cy: yw(o.hs), r: 3.5, style: 'fill:var(--ink);stroke:var(--card);stroke-width:2' }));
 
   // wind: speed, and the gusts above it
   const wVals = I.flatMap((i) => [d.wind.speed[i], d.wind.gust[i]]).filter(isNum);

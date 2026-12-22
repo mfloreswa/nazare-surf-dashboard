@@ -1,7 +1,8 @@
 /* Nazaré big-wave watch.
    Grounds: dark gray (not black) or light gray. One accent, the pink of the tow-in rating, marks the finding:
    a big-wave day, the hours to be at the Fort, the main action. Everything else stays neutral.
-   The overview is laid out as "one decision at a time" (.ts-spotlight); All data is the dense view. */
+   The overview is laid out as "one decision at a time" (.ts-spotlight), with each group of data in its own box;
+   All data is the dense view. */
 :root {
   color-scheme: dark;
   --page: #1c1e21;
@@ -38,7 +39,7 @@
 @media (prefers-color-scheme: light) {
   :root:where(:not([data-theme="dark"])) {
     color-scheme: light;
-    --page: #e6e8eb; --card: #f1f2f4; --inset: #dcdfe3; --line: #cdd1d7; --grid: #d9dce1; --axis: #aeb4bd;
+    --page: #e6e8eb; --card: #f6f7f8; --inset: #dcdfe3; --line: #cdd1d7; --grid: #d9dce1; --axis: #aeb4bd;
     --ink: #17191c; --ink-2: #474d56; --ink-3: #5a6069;
     --s1: #257de0; --s2: #d9591a; --s3: #008f77; --wind: #5c6f84; --tide: #4f555e;
     --t1: #e386ae; --t2: #d54a85; --t3: #a81f58; --on-t3: #ffffff;
@@ -48,7 +49,7 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --page: #e6e8eb; --card: #f1f2f4; --inset: #dcdfe3; --line: #cdd1d7; --grid: #d9dce1; --axis: #aeb4bd;
+  --page: #e6e8eb; --card: #f6f7f8; --inset: #dcdfe3; --line: #cdd1d7; --grid: #d9dce1; --axis: #aeb4bd;
   --ink: #17191c; --ink-2: #474d56; --ink-3: #5a6069;
   --s1: #257de0; --s2: #d9591a; --s3: #008f77; --wind: #5c6f84; --tide: #4f555e;
   --t1: #e386ae; --t2: #d54a85; --t3: #a81f58; --on-t3: #ffffff;
@@ -116,15 +117,14 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
   display: grid;
   isolation: isolate;
   padding: calc(var(--space) * 0.8) var(--space);
-  gap: 1.5rem var(--space);
-  align-items: start;
+  gap: 1.1rem 0.75rem;
+  align-items: stretch;
   overflow-wrap: anywhere;
   grid-template-columns: minmax(0, 5fr) minmax(16rem, 3fr);
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto 1fr;
   grid-template-areas:
     "title scope"
-    "work detail"
-    "actions detail";
+    "work detail";
   margin-inline: auto;
   max-inline-size: 70rem;
 }
@@ -133,20 +133,36 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 .ts-spotlight > .title { grid-area: title; }
 .ts-spotlight > .title h2 { font-size: clamp(1.5rem, 1.2rem + 1.1vw, 2rem); line-height: 1.16; text-wrap: balance; }
 .ts-spotlight > .scope { grid-area: scope; align-self: end; color: var(--ink-2); font-size: 0.9375rem; }
-.ts-spotlight > .work { grid-area: work; container: work / inline-size; }
+.ts-spotlight > .work { grid-area: work; }
 .ts-spotlight > .detail { grid-area: detail; }
-.ts-spotlight > .actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem 1rem; }
+/* each group of data sits in its own box; a column's last box stretches so the two columns end level */
+.ts-spotlight > :is(.work, .detail) { display: flex; flex-direction: column; gap: 0.75rem; }
+.ts-spotlight > :is(.work, .detail) > .box:last-child { flex: 1 1 auto; }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: clamp(0.95rem, 2vw, 1.4rem); min-width: 0; }
+#outlook-box { container: outlook / inline-size; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem 1rem; }
 @media (max-width: 810px) {
   .ts-spotlight {
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.15rem;
+    gap: 0.75rem;
     grid-template-rows: none;
-    grid-template-areas: "title" "scope" "work" "detail" "actions";
+    grid-template-areas: "title" "scope" "work" "detail";
   }
-  #now { grid-template-areas: "title" "scope" "work" "actions" "detail"; }
+  :root { --space: 0.875rem; }
+  .ts-spotlight > .scope { margin-bottom: 0.3rem; }
   .ts-spotlight > .scope { align-self: start; }
 }
 #book > .title h2 { font-size: clamp(2rem, 1.3rem + 2.6vw, 3rem); line-height: 1.08; }
+#day { grid-template-rows: auto auto 1fr; grid-template-areas: "title scope" "plan plan" "work detail"; }
+#day > .plan { grid-area: plan; }
+#day.nohours { grid-template-areas: "title scope" "plan plan" "detail detail"; }
+#day.nohours > .work { display: none; }
+#now > .work > .box { display: flex; flex-direction: column; }
+#now .actions { margin-top: auto; padding-top: 1.2rem; }
+@media (max-width: 810px) {
+  #day, #day.nohours { grid-template-rows: none; grid-template-areas: "title" "scope" "plan" "work" "detail"; }
+  #day > .plan { margin-bottom: 0.4rem; }
+}
 .lede { font-size: clamp(1.0625rem, 0.95rem + 0.45vw, 1.25rem); color: var(--ink-2); margin-top: 0.6rem; max-width: 38em; }
 .block-h { font-size: 0.9375rem; font-weight: 600; margin-bottom: 0.7rem; display: flex; align-items: center; }
 .fine { font-size: 0.8125rem; line-height: 1.5; color: var(--ink-3); margin-top: 0.7rem; max-width: 46em; }
@@ -192,14 +208,15 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 }
 
 /* ---- 1. the window, day by day: one column per day, all on the same 0 to 100% scale */
-.outlook { --H: 124px; --lab: 22px; --val: 18px; --gut: 30px; position: relative; display: flex; gap: 8px; padding-left: var(--gut); touch-action: pan-y; }
-.outlook .oy { position: absolute; left: 0; width: calc(var(--gut) - 6px); text-align: right; white-space: nowrap; font-size: 0.6875rem; line-height: 1; color: var(--ink-3); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
+.outlook { --H: 124px; --lab: 22px; --val: 18px; --gut: 0px; position: relative; display: flex; gap: 6px; padding-left: var(--gut); touch-action: pan-y; }
+.outlook .oy { display: none; position: absolute; left: 0; width: calc(var(--gut) - 6px); text-align: right; white-space: nowrap; font-size: 0.6875rem; line-height: 1; color: var(--ink-3); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
+.outlook .oy.mid { display: block; left: auto; right: 0; width: auto; transform: translateY(-115%); }
 .outlook .oline { position: absolute; left: var(--gut); right: 0; border-top: 1px dashed var(--axis); pointer-events: none; }
 .og { flex: var(--n) 1 0; min-width: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: var(--lab) auto; }
 .og-label { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--ink-3); white-space: nowrap; }
 .od { appearance: none; background: none; border: 0; margin: 0; padding: 0 0 5px; color: inherit; font: inherit; cursor: pointer; min-width: 0; border-radius: 7px;
   display: grid; grid-template-rows: var(--val) var(--H) auto auto auto auto; justify-items: center; position: relative; }
-.od:hover, .od[aria-selected="true"] { background: var(--inset); }
+.od:hover, .od[aria-selected="true"] { background: var(--band); }
 .od .ov { font-size: 0.75rem; line-height: var(--val); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; visibility: hidden; }
 .od[aria-selected="true"] .ov { visibility: visible; }
 .od[aria-selected="true"] .ov { color: var(--ink); font-weight: 600; }
@@ -220,8 +237,10 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 .od[data-stay-edge~="end"] .os { border-radius: 0 2px 2px 0; }
 .od .om { font-size: 0.6875rem; line-height: 1.2; height: 0.85rem; margin-top: 3px; color: var(--ink-3); white-space: nowrap; justify-self: start; padding-left: 1px; }
 .w3 { display: none; }
-@container work (min-width: 540px) {
+@container outlook (min-width: 540px) {
   .outlook { --H: 150px; --gut: 40px; gap: 12px; }
+  .outlook .oy { display: block; }
+  .outlook .oy.mid { left: 0; right: auto; width: calc(var(--gut) - 6px); transform: translateY(-50%); }
   .w1 { display: none; }
   .w3 { display: inline; }
   .od[data-show="1"] .ov { visibility: visible; }
@@ -234,7 +253,7 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 /* ---- the stays to choose from, each on the same 0 to 100 track */
 .stays { display: grid; gap: 2px; margin-inline: -12px; }
 .stay { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 14px; width: 100%; text-align: left; background: none; border: 0; border-radius: 10px; padding: 11px 12px 14px; cursor: pointer; color: inherit; }
-.stay:hover, .stay[aria-pressed="true"] { background: var(--inset); }
+.stay:hover, .stay[aria-pressed="true"] { background: var(--band); }
 .stay .sd { font-size: 1.0625rem; font-weight: 600; }
 .stay .sl { font-weight: 400; color: var(--ink-3); font-size: 0.875rem; margin-left: 9px; }
 .stay .sr { grid-column: 1; color: var(--ink-2); font-size: 0.875rem; }
@@ -254,6 +273,7 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 .plan .when-l { color: var(--ink-2); font-size: 0.9375rem; display: flex; align-items: center; }
 .plan .when-v { font-size: clamp(1.9rem, 1.45rem + 1.7vw, 2.5rem); font-weight: 600; line-height: 1.08; font-variant-numeric: tabular-nums; margin-top: 2px; text-wrap: balance; }
 .plan .why { font-size: clamp(1.0625rem, 0.95rem + 0.45vw, 1.25rem); margin-top: 0.6rem; max-width: 36em; }
+.facts .track { margin-top: 7px; }
 .meter { margin-top: 1.25rem; max-width: 36em; }
 .meter .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .meter .row > span { display: inline-flex; align-items: center; color: var(--ink-2); font-size: 0.9375rem; }
@@ -262,9 +282,8 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 .track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--t2); }
 .track[data-level="likely"] i { background: var(--t3); }
 .track[data-level="unlikely"] i { background: var(--ink-3); }
-.flag { margin-top: 1rem; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; background: var(--card); font-size: 0.9375rem; max-width: 40em; }
+.flag { margin-top: 1rem; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; background: var(--inset); font-size: 0.9375rem; max-width: 40em; }
 .flag b { font-weight: 600; }
-.hours { margin-top: 2rem; }
 .readline { color: var(--ink-2); font-size: 0.9375rem; line-height: 1.5; min-height: 3em; }
 .readline b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .daychart { position: relative; margin-top: 0.4rem; touch-action: pan-y; user-select: none; -webkit-user-select: none; border-radius: 8px; }

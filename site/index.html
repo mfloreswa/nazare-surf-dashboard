@@ -46,16 +46,20 @@
       </header>
       <p class="scope" id="book-scope"></p>
       <div class="work">
-        <h3 class="block-h" id="outlook-h" data-tipkey="outlook">Chance surfers are out, day by day</h3>
-        <div id="outlook" class="outlook" role="listbox" aria-labelledby="outlook-h" aria-orientation="horizontal"></div>
-        <p id="daycap" class="daycap"></p>
-        <p id="outlook-note" class="fine"></p>
+        <div class="box" id="outlook-box">
+          <h3 class="block-h" id="outlook-h" data-tipkey="outlook">Chance surfers are out, day by day</h3>
+          <div id="outlook" class="outlook" role="listbox" aria-labelledby="outlook-h" aria-orientation="horizontal"></div>
+          <p id="daycap" class="daycap"></p>
+          <p id="outlook-note" class="fine"></p>
+        </div>
       </div>
       <div class="detail">
-        <h3 class="block-h" id="stays-h" data-tipkey="scoreband">Best stays so far</h3>
-        <div id="stays" class="stays"></div>
-        <div id="stays-axis" class="scale-axis" aria-hidden="true"></div>
-        <p id="stays-note" class="fine"></p>
+        <div class="box">
+          <h3 class="block-h" id="stays-h" data-tipkey="scoreband">Best stays so far</h3>
+          <div id="stays" class="stays"></div>
+          <div id="stays-axis" class="scale-axis" aria-hidden="true"></div>
+          <p id="stays-note" class="fine"></p>
+        </div>
       </div>
     </section>
 
@@ -71,9 +75,9 @@
           <button id="nextday" class="btn icon" type="button" aria-label="Next day"></button>
         </span>
       </div>
+      <div id="plan" class="plan"></div>
       <div class="work">
-        <div id="plan" class="plan"></div>
-        <div id="hours" class="hours">
+        <div id="hours" class="box">
           <h3 class="block-h" id="hours-h">Hour by hour</h3>
           <p id="dayread" class="readline" aria-live="polite"></p>
           <div id="daychart" class="daychart" tabindex="0" role="group" aria-label="Hour-by-hour chart. Use the left and right arrow keys to read each hour."></div>
@@ -81,8 +85,11 @@
         </div>
       </div>
       <div class="detail">
-        <dl id="facts" class="facts"></dl>
-        <p id="facts-note" class="fine"></p>
+        <div class="box">
+          <h3 class="block-h">Conditions that day</h3>
+          <dl id="facts" class="facts"></dl>
+          <p id="facts-note" class="fine"></p>
+        </div>
       </div>
     </section>
 
@@ -93,19 +100,23 @@
       </header>
       <p class="scope" id="now-time"></p>
       <div class="work">
-        <p id="now-line" class="nowline"></p>
-        <p id="now-sub" class="nowsub"></p>
+        <div class="box">
+          <p id="now-line" class="nowline"></p>
+          <p id="now-sub" class="nowsub"></p>
+          <div class="actions">
+            <a id="cam-main" class="ts-button" target="_blank" rel="noopener noreferrer" href="#now">Watch the Fort webcam</a>
+          </div>
+        </div>
       </div>
       <div class="detail">
-        <h3 class="block-h">Other live views</h3>
-        <ul id="cam-more" class="linklist"></ul>
-        <details class="more">
-          <summary>Instagram accounts, contest alerts and weather warnings</summary>
-          <ul id="link-more" class="linklist"></ul>
-        </details>
-      </div>
-      <div class="actions">
-        <a id="cam-main" class="ts-button" target="_blank" rel="noopener noreferrer" href="#now">Watch the Fort webcam</a>
+        <div class="box">
+          <h3 class="block-h">Other live views</h3>
+          <ul id="cam-more" class="linklist"></ul>
+          <details class="more">
+            <summary>Instagram accounts, contest alerts and weather warnings</summary>
+            <ul id="link-more" class="linklist"></ul>
+          </details>
+        </div>
       </div>
     </section>
   </div>

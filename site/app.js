@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 // ---------------------------------------------------------------- plain-language explanations (hover or tap)
 const TIPS = {
   call: 'BOOK: a strong big-wave day is forecast and the forecasts agree. LEAN: promising, not firm. HOLD: nothing worth planning around yet.',
-  outlook: 'One bar per day: the chance that jet-ski teams are towing surfers into waves that day. It needs big waves, light or offshore wind, and daylight. Tap a day to see its hours.',
+  outlook: 'Each day has a bar and a wave. The bar is the chance that jet-ski teams are towing surfers into waves that day: it needs big waves, light or offshore wind, and daylight. The wave shows how big the breaking waves should be. Tap a day to see its hours.',
   score: 'How good this stay looks, 0 to 100. It is mostly the best day of the stay, with a little credit for the next two.',
   band: 'The likely range for that score. A wide bar means the dates are far away or the forecasts disagree.',
   scoreband: 'How good each stay looks, 0 to 100. It is mostly the best day of the stay, marked down the further away it is and the more the forecasts disagree. The grey bar is the likely range: a wide bar means the dates are far away or the forecasts disagree.',
@@ -109,6 +109,20 @@ const faceTxt = (f) => (isNum(f) && f >= 3 ? `~${Math.round(f)} m (${ft(f)} ft)`
 const WIND_WORDS = { calm: 'calm: clean waves', offshore: 'offshore: clean waves', onshore: 'onshore: messy', 'cross-north': 'side wind from the north', 'cross-south': 'side wind from the south' };
 const windWord = (s) => WIND_WORDS[s] ?? '';
 const WIND_SHORT = { calm: 'calm', offshore: 'offshore', onshore: 'onshore', 'cross-north': 'side wind', 'cross-south': 'side wind' };
+// stylized waves. Heights are drawn against one fixed scale so days can be compared by eye.
+const FACE_SCALE_M = 24;
+const faceOf = (x) => (isNum(x?.ref?.face) ? x.ref.face : 0);
+const faceWords = (f) => (f >= 3 ? `waves about ${Math.round(f)} m (${ft(f)} ft)` : 'small waves');
+// a low breaker leaning right, for the day-by-day row: left foot, crest, lip, right foot
+const hump = (x0, w, base, h) => {
+  const X = (u) => (x0 + u * w).toFixed(1), Y = (v) => (base - v * h).toFixed(1);
+  return `M${X(0)},${Y(0)}C${X(0.34)},${Y(0)} ${X(0.42)},${Y(1)} ${X(0.6)},${Y(1)}C${X(0.71)},${Y(1)} ${X(0.77)},${Y(0.64)} ${X(0.75)},${Y(0.46)}C${X(0.83)},${Y(0.2)} ${X(0.92)},${Y(0)} ${X(1)},${Y(0)}Z`;
+};
+// a curling breaker h tall and about twice as wide, for the to-scale drawing
+const breaker = (x0, base, h) => {
+  const X = (u) => (x0 + u * h).toFixed(1), Y = (v) => (base - v * h).toFixed(1);
+  return `M${X(0)},${Y(0)}C${X(0.55)},${Y(0.02)} ${X(0.95)},${Y(1)} ${X(1.35)},${Y(1)}C${X(1.58)},${Y(1)} ${X(1.74)},${Y(0.82)} ${X(1.72)},${Y(0.62)}C${X(1.66)},${Y(0.74)} ${X(1.52)},${Y(0.78)} ${X(1.44)},${Y(0.66)}C${X(1.36)},${Y(0.5)} ${X(1.5)},${Y(0.12)} ${X(1.95)},${Y(0)}Z`;
+};
 const tierWords = (tier) => (tier === 'XXL' ? 'an XXL day' : tier === 'BIG' ? 'a big-wave day' : tier === 'NO-GO' ? 'below big-wave size' : 'no forecast yet');
 const span = (a, b) => (mon(a) === mon(b) ? `${dnum(a)}–${dnum(b)} ${mon(b)}` : `${dnum(a)} ${mon(a)} – ${dnum(b)} ${mon(b)}`);
 function ago(t, now) {
@@ -276,6 +290,7 @@ function renderBook() {
     el('span', { class: 'oy', style: `top:${yTop(0)}`, text: '0%' }),
     el('span', { class: 'oline', style: `top:${yTop(likely)}` }));
   let lastMonth = null;
+  const faceTop = Math.max(FACE_SCALE_M, ...days.map(faceOf));
   const group = (list, label) => {
     if (!list.length) return;
     const g = el('div', { class: 'og', style: `--n:${list.length}` }, el('span', { class: 'og-label' }, list.length >= 3 ? label : ''));
@@ -290,16 +305,25 @@ function renderBook() {
         'data-tier': x.tier ?? '', 'data-low': x.lowSkill ? '1' : '0', 'data-has': x.tier ? '1' : '0', 'data-show': v >= 30 ? '1' : '0',
         'data-stay': inStay ? '1' : '0', 'data-stay-edge': inStay ? `${x.date === stay.start ? 'start' : ''} ${x.date === stay.end ? 'end' : ''}`.trim() : null,
         style: `--v:${v}`,
-        'aria-label': `${dlabel(x.date)}: ${x.tier ? `${v}% chance surfers are out, ${tierWords(x.tier)}` : 'no forecast yet'}${x.tier && x.lowSkill ? ', more than a week away' : ''}${inStay ? ', in the stay you picked' : ''}`,
+        'aria-label': `${dlabel(x.date)}: ${x.tier ? `${v}% chance surfers are out, ${faceWords(faceOf(x))}, ${tierWords(x.tier)}` : 'no forecast yet'}${x.tier && x.lowSkill ? ', more than a week away' : ''}${inStay ? ', in the stay you picked' : ''}`,
         onclick: () => selectDay(x.date),
       },
         el('span', { class: 'ov', text: x.tier ? `${v}%` : '' }),
         el('span', { class: 'ob' }, el('i')),
+        el('span', { class: 'owz' }),
         el('span', { class: 'ow' }, el('span', { class: 'w1', text: wd(x.date)[0] }), el('span', { class: 'w3', text: wd(x.date) })),
         el('span', { class: 'on', text: dnum(x.date) }),
         el('span', { class: 'os' }),
         el('span', { class: 'om', text: month })));
     }
+    // one small wave per day, on a shared scale; each overlaps its neighbours a little, like a set rolling in
+    const seas = sv('svg', { class: 'seas', viewBox: `0 0 ${list.length * 100} 100`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+    list.forEach((x, i) => {
+      if (!x.tier) return;
+      const h = Math.max(5, (faceOf(x) / faceTop) * 96);
+      seas.append(sv('path', { d: hump(i * 100 - 18, 136, 100, h), 'data-tier': x.tier, 'data-low': x.lowSkill ? '1' : '0' }));
+    });
+    g.append(seas);
     box.append(g);
   };
   group(pre, [el('span', { class: 'w1', text: 'Before' }), el('span', { class: 'w3', text: 'Before your trip' })]);
@@ -307,10 +331,10 @@ function renderBook() {
 
   const x = dayOf(S.day);
   const cap = clear($('daycap'));
-  if (x) cap.append(el('b', { text: dlabel(x.date) }), x.tier ? `: ${Math.round(x.towin ?? 0)}% chance surfers are out, ${tierWords(x.tier)}. ` : ': no forecast reaches this day yet. ', el('a', { href: '#day', text: x.tier ? 'See the hours' : 'See the day' }));
+  if (x) cap.append(el('b', { text: dlabel(x.date) }), x.tier ? `: ${faceWords(faceOf(x))}, ${tierWords(x.tier)}; ${Math.round(x.towin ?? 0)}% chance surfers are out. ` : ': no forecast reaches this day yet. ', el('a', { href: '#day', text: x.tier ? 'See the hours' : 'See the day' }));
   const notes = [`The dashed line is ${likely}%: from there a session is likely.`];
-  if (days.some((y) => y.tier === 'BIG' || y.tier === 'XXL')) notes.push('Pink bars are big-wave days.');
-  if (days.some((y) => y.tier && y.lowSkill)) notes.push(`Faded bars are more than ${th.lowSkillDays} days away and less reliable.`);
+  if (days.some((y) => y.tier === 'BIG' || y.tier === 'XXL')) notes.push('Pink marks a big-wave day.');
+  if (days.some((y) => y.tier && y.lowSkill)) notes.push(`Faded days are more than ${th.lowSkillDays} days away and less reliable.`);
   if (days.some((y) => !y.tier)) notes.push('A dotted baseline means no forecast reaches that day yet.');
   if (stay) notes.push(`The line under the dates marks the stay you picked, ${span(stay.start, stay.end)}.`);
   $('outlook-note').textContent = notes.join(' ');
@@ -356,19 +380,21 @@ function renderDay() {
     el('p', { class: 'when-l' }, P.marginal ? 'Best bet, if you go anyway' : 'When to be at the Fort', info('window')),
     el('p', { class: 'when-v', text: P.value }),
     el('p', { class: 'why', text: P.why }));
+  if (x.tier) plan.append(el('div', { class: 'meter' },
+    el('div', { class: 'row' }, el('span', {}, 'Chance surfers are out', info('towin')), el('b', { text: isNum(x.towin) ? `${x.towin}%, ${P.level}` : '–' })),
+    el('div', { class: 'track', 'data-level': P.level, role: 'img', 'aria-label': `Chance surfers are out: ${x.towin ?? 0} percent` }, el('i', { style: `width:${x.towin ?? 0}%` }))));
   if (x.storm) plan.append(el('p', { class: 'flag' }, el('b', { text: 'Storm-size sea. ' }), stormText(th)));
 
   $('hours').hidden = !x.tier;
   $('day').classList.toggle('nohours', !x.tier);
+  renderWaveFig(x);
   if (x.tier) renderDayChart();
 
   const r = x.ref, s = x.sun;
   const facts = clear($('facts'));
   const fact = (label, tipKey, main, sub) => facts.append(el('dt', { text: label, tip: tipKey }), main ? el('dd', {}, el('b', { text: main }), sub ? el('small', { text: sub }) : null) : el('dd', { class: 'plain', text: sub }));
-  if (x.tier) facts.append(el('dt', { text: 'Surfers out', tip: 'towin' }), el('dd', {}, el('b', { text: isNum(x.towin) ? `${x.towin}% chance, ${P.level}` : '–' }),
-    el('div', { class: 'track', 'data-level': P.level, role: 'img', 'aria-label': `Chance surfers are out: ${x.towin ?? 0} percent` }, el('i', { style: `width:${x.towin ?? 0}%` }))));
   if (r) {
-    fact('Waves', 'waves', `${mft(r.hs)}, ${r.tp} s apart`, `from the ${compass(r.dir)}${isNum(r.face) && r.face >= 3 ? `; breaking waves about ${Math.round(r.face)} m (${ft(r.face)} ft)` : ''}`);
+    fact('Waves', 'waves', `${mft(r.hs)}, ${r.tp} s apart`, `out at sea, from the ${compass(r.dir)}`);
     fact('Wind', 'wind', isNum(r.wind) ? `${compass(r.windDir)} ${kk(r.wind)}` : '–', windWord(r.windSector));
     fact('Forecasts', 'confidence', `${x.agree} of ${x.nModels} agree`, x.lowSkill ? 'more than a week away: unreliable' : 'this close, forecasts are usually right');
   }
@@ -376,6 +402,46 @@ function renderDay() {
   fact('Tides', 'tide', x.tides.length ? x.tides.map((e, n) => `${n ? (e.type === 'high' ? 'high' : 'low') : (e.type === 'high' ? 'High' : 'Low')} ${hm(e.t)}`).join(', ') : '–', '');
   fact('The Fort', 'fort', '', d.fort.short ?? `Open ${d.fort.hours}.`);
   $('facts-note').textContent = `${r ? `Waves and wind are for ${hm(r.t)}, ${x.window ? 'the best hour' : 'the biggest daylight hour'}. ` : ''}Hover or tap a label to see what it means.`;
+}
+
+// the picked day's biggest breaking waves as a picture: one wave drawn to scale beside a person
+function renderWaveFig(x) {
+  const th = S.d.thresholds, r = x.ref;
+  const box = $('wavebox');
+  box.hidden = !x.tier || !r;
+  if (box.hidden) return;
+  const face = faceOf(x);
+  $('wave-v').textContent = face >= 3 ? `About ${Math.round(face)} m (${ft(face)} ft)` : 'Small: under 3 m (10 ft)';
+  const bigFace = th.faceK * th.big.si_min, xxlFace = th.faceK * th.xxl.si_min;
+  const top = Math.max(FACE_SCALE_M, Math.ceil((face * 1.06) / 6) * 6);
+  const W = 352, H = 174, base = 148, x0 = 8, ppm = 128 / top;
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
+  for (const [m, label] of [[xxlFace, `XXL from ${Math.round(xxlFace)} m`], [bigFace, `big from ${Math.round(bigFace)} m`]]) {
+    const y = base - m * ppm;
+    svg.append(sv('line', { x1: 2, x2: W - 2, y1: y, y2: y, style: 'stroke:var(--axis);stroke-width:1;stroke-dasharray:4 4' }), sv('text', { x: W - 2, y: y - 5, 'text-anchor': 'end', class: 'wf-lab' }, label));
+  }
+  const h = Math.max(1.2, face) * ppm;
+  const fill = x.tier === 'XXL' ? 'var(--t3)' : x.tier === 'BIG' ? 'var(--t2)' : 'var(--sea)';
+  const X = (u) => (x0 + u * h).toFixed(1), Y = (v) => (base - v * h).toFixed(1);
+  // the next wave of the set behind, the breaker in front, foam on its lip
+  const bx = x0 + h * 1.3, bw = Math.min(h * 1.9, W - 6 - bx);
+  if (bw > 12) svg.append(sv('path', { d: hump(bx, bw, base, h * 0.5), style: `fill:${fill};opacity:0.35` }));
+  svg.append(sv('path', { d: breaker(x0, base, h), style: `fill:${fill}` }));
+  if (h > 16) {
+    svg.append(sv('path', { d: `M${X(1.02)},${Y(0.87)}C${X(1.14)},${Y(0.97)} ${X(1.25)},${Y(1)} ${X(1.35)},${Y(1)}C${X(1.58)},${Y(1)} ${X(1.74)},${Y(0.82)} ${X(1.72)},${Y(0.62)}`, style: `fill:none;stroke:var(--ink);stroke-width:${Math.max(1.5, h * 0.035).toFixed(1)};stroke-linecap:round;opacity:0.9` }));
+    for (const [u, v, k] of [[1.8, 0.5, 0.032], [1.88, 0.36, 0.024], [1.82, 0.24, 0.018]]) svg.append(sv('circle', { cx: X(u), cy: Y(v), r: Math.max(1, h * k).toFixed(1), style: 'fill:var(--ink);opacity:0.85' }));
+  }
+  svg.append(sv('line', { x1: 2, x2: W - 2, y1: base, y2: base, style: 'stroke:var(--ink-2);stroke-width:1.5;stroke-linecap:round' }));
+  // a person 1.8 m tall, to the same scale
+  const ph = 1.8 * ppm, px = Math.min(W - 44, Math.max(x0 + h * 1.95 + 22, 130));
+  svg.append(
+    sv('rect', { x: px - 1.8, y: base - ph + 3.4, width: 3.6, height: ph - 3.4, rx: 1.6, style: 'fill:var(--ink)' }),
+    sv('circle', { cx: px, cy: base - ph + 1.8, r: 1.9, style: 'fill:var(--ink)' }),
+    sv('text', { x: px, y: base + 18, 'text-anchor': 'middle', class: 'wf-lab' }, 'a person, 1.8 m'));
+  const fig = clear($('wavefig'));
+  fig.setAttribute('aria-label', `A wave ${face >= 3 ? `about ${Math.round(face)} m` : 'under 3 m'} high, drawn to scale beside a person 1.8 m tall. Big-wave size starts near ${Math.round(bigFace)} m and XXL near ${Math.round(xxlFace)} m.`);
+  fig.append(svg);
+  $('wave-note').textContent = `To scale, for ${hm(r.t)}. A rough estimate: it could be a quarter off either way.`;
 }
 
 // the chosen day hour by hour, first light to dusk: chance, wave height and wind on one time scale
@@ -394,8 +460,12 @@ function renderDayChart() {
   const i0 = Math.max(0, idx(T0)), i1 = Math.min(g.n - 1, idx(T1));
   const I = []; for (let i = i0; i <= i1; i++) I.push(i);
   const xs = I.map((i) => X(tAt(i)));
-  const rows = { chance: [44, 86], waves: [128, 222], wind: [264, 332] };   // top and bottom of each plot
-  const H = 358;
+  // top and bottom of each plot; taller where there is room
+  const tall = W >= 560 ? 1.45 : 1;
+  let rowTop = 44;
+  const row = (h) => { const r = [rowTop, rowTop + Math.round(h * tall)]; rowTop = r[1] + 42; return r; };
+  const rows = { chance: row(42), waves: row(94), wind: row(68) };
+  const H = rows.wind[1] + 26;
   const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, height: H, 'aria-hidden': 'true' });
   const clampX = (v) => Math.min(ML + PW, Math.max(ML, v));
 
@@ -459,7 +529,9 @@ function renderDayChart() {
   const yw = frame('waves', 'Wave height out at sea (m)', [0, hsTop], [[0], ...marks, [hsTop]]);
   const spread = I.some((i) => d.consensus.n[i] >= 2 && isNum(d.consensus.hsMin[i]) && d.consensus.hsMax[i] - d.consensus.hsMin[i] > 0.05);
   ribbon(I.map((i) => (d.consensus.n[i] >= 2 && isNum(d.consensus.hsMax[i]) ? yw(d.consensus.hsMax[i]) : null)), I.map((i) => (d.consensus.n[i] >= 2 && isNum(d.consensus.hsMin[i]) ? yw(d.consensus.hsMin[i]) : null)), 'fill:var(--band)');
-  line(I.map((i) => (isNum(d.consensus.hs[i]) ? yw(d.consensus.hs[i]) : null)), 'stroke:var(--ink);stroke-width:2.25');
+  const hsY = I.map((i) => (isNum(d.consensus.hs[i]) ? yw(d.consensus.hs[i]) : null));
+  ribbon(hsY, hsY.map((v) => (v == null ? null : rows.waves[1])), 'fill:var(--sea);opacity:0.22');
+  line(hsY, 'stroke:var(--ink);stroke-width:2.25');
   const obs = d.buoy.history.filter((o) => isNum(o.hs) && o.t >= T0 && o.t <= T1);
   for (const o of obs) svg.append(sv('circle', { cx: X(o.t), cy: yw(o.hs), r: 3.5, style: 'fill:var(--ink);stroke:var(--card);stroke-width:2' }));
 

@@ -18,6 +18,7 @@
   --s2: #e76624;            /* GFS */
   --s3: #00a888;            /* MFWAM */
   --wind: #93a4b7;
+  --sea: #7890aa;           /* water: the stylized waves */
   --tide: #a9aeb6;
   --t1: #8f3d63;            /* tow-in ramp, one hue: faint, possible, likely */
   --t2: #c4508a;
@@ -41,7 +42,7 @@
     color-scheme: light;
     --page: #e6e8eb; --card: #f6f7f8; --inset: #dcdfe3; --line: #cdd1d7; --grid: #d9dce1; --axis: #aeb4bd;
     --ink: #17191c; --ink-2: #474d56; --ink-3: #5a6069;
-    --s1: #257de0; --s2: #d9591a; --s3: #008f77; --wind: #5c6f84; --tide: #4f555e;
+    --s1: #257de0; --s2: #d9591a; --s3: #008f77; --wind: #5c6f84; --sea: #6480a0; --tide: #4f555e;
     --t1: #e386ae; --t2: #d54a85; --t3: #a81f58; --on-t3: #ffffff;
     --night: rgba(23, 32, 48, 0.10); --golden: rgba(242, 166, 0, 0.20); --band: rgba(23, 25, 28, 0.10); --focus: rgba(0, 138, 111, 0.10);
     --good: #1b7f33; --warn: #9a6500; --bad: #c22f30;
@@ -51,7 +52,7 @@
   color-scheme: light;
   --page: #e6e8eb; --card: #f6f7f8; --inset: #dcdfe3; --line: #cdd1d7; --grid: #d9dce1; --axis: #aeb4bd;
   --ink: #17191c; --ink-2: #474d56; --ink-3: #5a6069;
-  --s1: #257de0; --s2: #d9591a; --s3: #008f77; --wind: #5c6f84; --tide: #4f555e;
+  --s1: #257de0; --s2: #d9591a; --s3: #008f77; --wind: #5c6f84; --sea: #6480a0; --tide: #4f555e;
   --t1: #e386ae; --t2: #d54a85; --t3: #a81f58; --on-t3: #ffffff;
   --night: rgba(23, 32, 48, 0.10); --golden: rgba(242, 166, 0, 0.20); --band: rgba(23, 25, 28, 0.10); --focus: rgba(0, 138, 111, 0.10);
   --good: #1b7f33; --warn: #9a6500; --bad: #c22f30;
@@ -153,14 +154,19 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
   .ts-spotlight > .scope { align-self: start; }
 }
 #book > .title h2 { font-size: clamp(2rem, 1.3rem + 2.6vw, 3rem); line-height: 1.08; }
-#day { grid-template-rows: auto auto 1fr; grid-template-areas: "title scope" "plan plan" "work detail"; }
+#day { grid-template-rows: auto auto 1fr; grid-template-areas: "title scope" "plan detail" "work detail"; }
 #day > .plan { grid-area: plan; }
-#day.nohours { grid-template-areas: "title scope" "plan plan" "detail detail"; }
+#day.nohours { grid-template-rows: auto 1fr; grid-template-areas: "title scope" "plan detail"; }
 #day.nohours > .work { display: none; }
 #now > .work > .box { display: flex; flex-direction: column; }
 #now .actions { margin-top: auto; padding-top: 1.2rem; }
 @media (max-width: 810px) {
-  #day, #day.nohours { grid-template-rows: none; grid-template-areas: "title" "scope" "plan" "work" "detail"; }
+  /* on a phone the picture of the wave comes right after the answer, then the hours, then the conditions */
+  #day { grid-template-rows: none; grid-template-areas: "title" "scope" "plan" "wave" "work" "cond"; }
+  #day.nohours { grid-template-rows: none; grid-template-areas: "title" "scope" "plan" "cond"; }
+  #day > .detail { display: contents; }
+  #wavebox { grid-area: wave; }
+  #condbox { grid-area: cond; }
   #day > .plan { margin-bottom: 0.4rem; }
 }
 .lede { font-size: clamp(1.0625rem, 0.95rem + 0.45vw, 1.25rem); color: var(--ink-2); margin-top: 0.6rem; max-width: 38em; }
@@ -208,14 +214,14 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 }
 
 /* ---- 1. the window, day by day: one column per day, all on the same 0 to 100% scale */
-.outlook { --H: 124px; --lab: 22px; --val: 18px; --gut: 0px; position: relative; display: flex; gap: 6px; padding-left: var(--gut); touch-action: pan-y; }
+.outlook { --H: 108px; --W: 44px; --lab: 22px; --val: 18px; --gut: 0px; position: relative; display: flex; gap: 6px; padding-left: var(--gut); touch-action: pan-y; }
 .outlook .oy { display: none; position: absolute; left: 0; width: calc(var(--gut) - 6px); text-align: right; white-space: nowrap; font-size: 0.6875rem; line-height: 1; color: var(--ink-3); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
 .outlook .oy.mid { display: block; left: auto; right: 0; width: auto; transform: translateY(-115%); }
 .outlook .oline { position: absolute; left: var(--gut); right: 0; border-top: 1px dashed var(--axis); pointer-events: none; }
-.og { flex: var(--n) 1 0; min-width: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: var(--lab) auto; }
+.og { position: relative; flex: var(--n) 1 0; min-width: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: var(--lab) auto; }
 .og-label { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--ink-3); white-space: nowrap; }
 .od { appearance: none; background: none; border: 0; margin: 0; padding: 0 0 5px; color: inherit; font: inherit; cursor: pointer; min-width: 0; border-radius: 7px;
-  display: grid; grid-template-rows: var(--val) var(--H) auto auto auto auto; justify-items: center; position: relative; }
+  display: grid; grid-template-rows: var(--val) var(--H) var(--W) auto auto auto auto; justify-items: center; position: relative; }
 .od:hover, .od[aria-selected="true"] { background: var(--band); }
 .od .ov { font-size: 0.75rem; line-height: var(--val); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; visibility: hidden; }
 .od[aria-selected="true"] .ov { visibility: visible; }
@@ -227,6 +233,18 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 .od[data-low="1"] .ob i { opacity: 0.45; }
 .od[data-has="0"] .ob { border-bottom-style: dotted; }
 .od[data-has="0"] .ob i { display: none; }
+/* under the bars: one small wave per day, as tall as the breaking waves are forecast to be */
+.od .owz { width: 100%; height: var(--W); border-bottom: 1px solid var(--axis); }
+.od[data-has="0"] .owz { border-bottom-style: dotted; }
+.og .seas { position: absolute; left: 0; top: calc(var(--lab) + var(--val) + var(--H) + 1px); width: 100%; height: var(--W); pointer-events: none; overflow: visible; }
+.seas path { fill: var(--sea); stroke: var(--card); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.seas path[data-tier="BIG"] { fill: var(--t2); }
+.seas path[data-tier="XXL"] { fill: var(--t3); }
+.seas path[data-low="1"] { opacity: 0.5; }
+.keyline { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: -0.3rem 0 0.8rem; font-size: 0.8125rem; color: var(--ink-2); }
+.keyline .key { display: inline-flex; align-items: center; gap: 7px; }
+.kbar { display: inline-block; width: 8px; height: 12px; border-radius: 2px 2px 0 0; background: var(--ink-3); }
+.kwave { width: 26px; height: 12px; fill: var(--sea); }
 .od .ow { font-size: 0.625rem; line-height: 1.2; color: var(--ink-3); margin-top: 6px; }
 .od .on { font-size: 0.6875rem; line-height: 1.35; font-weight: 500; font-variant-numeric: tabular-nums; }
 .od[data-low="1"] .on { color: var(--ink-2); }
@@ -238,7 +256,7 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 .od .om { font-size: 0.6875rem; line-height: 1.2; height: 0.85rem; margin-top: 3px; color: var(--ink-3); white-space: nowrap; justify-self: start; padding-left: 1px; }
 .w3 { display: none; }
 @container outlook (min-width: 540px) {
-  .outlook { --H: 150px; --gut: 40px; gap: 12px; }
+  .outlook { --H: 128px; --W: 56px; --gut: 40px; gap: 12px; }
   .outlook .oy { display: block; }
   .outlook .oy.mid { left: 0; right: auto; width: calc(var(--gut) - 6px); transform: translateY(-50%); }
   .w1 { display: none; }
@@ -273,6 +291,11 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 .plan .when-l { color: var(--ink-2); font-size: 0.9375rem; display: flex; align-items: center; }
 .plan .when-v { font-size: clamp(1.9rem, 1.45rem + 1.7vw, 2.5rem); font-weight: 600; line-height: 1.08; font-variant-numeric: tabular-nums; margin-top: 2px; text-wrap: balance; }
 .plan .why { font-size: clamp(1.0625rem, 0.95rem + 0.45vw, 1.25rem); margin-top: 0.6rem; max-width: 36em; }
+/* the picked day's breaking wave, drawn to scale beside a person */
+.wave-v { font-size: clamp(1.4rem, 1.2rem + 0.8vw, 1.75rem); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.wavefig { margin-top: 0.5rem; }
+.wavefig svg { display: block; width: 100%; height: auto; overflow: visible; }
+.wavefig .wf-lab { font: 12px var(--sans); fill: var(--ink-3); }
 .facts .track { margin-top: 7px; }
 .meter { margin-top: 1.25rem; max-width: 36em; }
 .meter .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }

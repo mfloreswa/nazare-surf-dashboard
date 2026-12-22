@@ -1,5 +1,6 @@
 // Nazaré dashboard front end. Reads data/latest.json (built by GitHub Actions) and renders it.
-// Two views: "simple" (default: the answer, three charts, plain words) and "detailed" (every model and number).
+// Two views: the overview (default: the answer, one day, three charts, plain words, few boxes) and "all data"
+// (every model, chart and number). Internally the modes are still called "simple" and "detailed".
 // No dependencies; charts are hand-drawn SVG on one shared hourly timeline. All times are Europe/Lisbon.
 
 const TZ = 'Europe/Lisbon';
@@ -12,6 +13,7 @@ const TIPS = {
   call: 'BOOK: a strong big-wave day is forecast and the forecasts agree. LEAN: promising, not firm. HOLD: nothing worth planning around yet.',
   score: 'How good this stay looks, 0–100. It is mostly the best day of the stay, with a little credit for the next two. About 10 is an average, unknown stretch; 40 or more is rare and worth booking.',
   band: 'The likely range for that score. A wide bar means the dates are far away or the forecasts disagree.',
+  scoreband: 'How good each stay looks, 0–100. It is mostly the best day of the stay. About 10 is an average, unknown stretch; 40 or more is rare and worth booking. The bar under the number is the likely range: a wide bar means the dates are far away or the forecasts disagree.',
   tier: 'NO-GO: waves too small for the jet-ski teams. BIG: tow-in size, roughly 10–18 m (35–60 ft) breaking waves. XXL: exceptional, 18 m (60 ft) and up.',
   dayscore: 'How good that single day looks, 0–100: big waves, light wind and daylight together. Above 60 is a very good day.',
   lowskill: 'More than a week ahead, wave forecasts are often wrong. Read these days as a hint, not a plan.',
@@ -48,7 +50,7 @@ function el(tag, attrs = {}, ...kids) {
     if (v == null || v === false) continue;
     if (k === 'class') e.className = v;
     else if (k === 'text') e.textContent = v;
-    else if (k === 'tip') { e.dataset.tip = TIPS[v] ?? v; e.classList.add('tip'); if (!e.matches('button, a')) e.tabIndex = 0; }
+    else if (k === 'tip') { e.dataset.tip = TIPS[v] ?? v; if (!e.matches('button, a')) e.tabIndex = 0; }
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else if (k === 'style') e.style.cssText = v;
     else e.setAttribute(k, v === true ? '' : v);
@@ -63,6 +65,8 @@ function sv(tag, attrs = {}, text) {
   return e;
 }
 const clear = (node) => { while (node.firstChild) node.firstChild.remove(); return node; };
+// the small "i" that explains a term on hover, tap or focus
+const info = (key) => el('button', { class: 'info', type: 'button', tip: key, 'aria-label': 'What does this mean?' }, 'i');
 
 // ---------------------------------------------------------------- formatting
 const fT = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -81,7 +85,7 @@ const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const ft = (m) => Math.round(m * 3.28084);
 const kt = (k) => Math.round(k * 0.539957);
 const mft = (m, dp = 1) => (isNum(m) ? `${m.toFixed(dp)} m (${ft(m)} ft)` : '–');
-const kk = (v) => (isNum(v) ? `${Math.round(v)} km/h (${kt(v)} kt)` : '–');
+const kk = (v) => (isNum(v) ? `${Math.round(v)} km/h (${kt(Math.round(v))} kt)` : '–');
 const PTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const compass = (d) => (isNum(d) ? PTS[Math.round((((d % 360) + 360) % 360) / 22.5) % 16] : '–');
 const dirTxt = (d) => (isNum(d) ? `${compass(d)} ${Math.round(d)}°` : '–');
@@ -135,6 +139,15 @@ async function load(first) {
 }
 
 function renderAll() {
+  const easy = simple();
+  $('h-blocks').textContent = easy ? 'Should I book Nazaré yet?' : 'Which days to book';
+  $('h-verdict').textContent = easy ? 'Pick a day' : 'The day you picked';
+  $('h-charts').textContent = easy ? 'Forecast' : 'Hour by hour';
+  $('h-links').textContent = easy ? 'Watch live' : 'See it for yourself';
+  document.querySelector('.btn.seg[data-range="block"]').textContent = easy ? 'This stay' : 'Block';
+  document.querySelector('.btn.seg[data-range="day"]').textContent = easy ? 'This day' : 'Day';
+  document.querySelector('.btn.seg[data-range="all"]').textContent = easy ? 'All days' : 'All';
+  if (easy && S.range === 'trip') S.range = 'all';
   renderHeader(); renderBlocks(); renderVerdict(); renderLive(); renderCharts(); renderLinks(); renderFooter();
 }
 
@@ -175,49 +188,25 @@ function selectBlock(rank) {
   renderBlocks(); renderVerdict(); renderCharts();
 }
 
-function renderBlocks() {
+function stayReason(b) {
+  const best = dayOf(b.bestDay);
+  if (b.noForecastDays === b.len) return 'Too far out to forecast';
+  if (b.bigDays) return `${best?.tier ?? 'BIG'} day on ${dlabel(b.bestDay)}`;
+  if (b.noForecastDays) return 'Partly too far out to forecast';
+  if (b.lowSkillDays) return 'Over a week away: unreliable';
+  return 'No big day forecast';
+}
+
+function renderDayStrip(strip) {
   const d = S.d;
-  $('h-blocks').dataset.tip = TIPS.howto;
-  $('h-blocks').classList.add('tip');
-  $('h-blocks').tabIndex = 0;
-  const call = $('call');
-  call.dataset.level = d.blocks.call.level;
-  clear(call).append(el('b', { tip: 'call', text: { book: 'BOOK', lean: 'LEAN', hold: 'HOLD' }[d.blocks.call.level] ?? '' }), ' · ', d.blocks.call.text.replace(/^(Book|Lean|Hold):\s*/, ''));
-
-  const cards = clear($('blockcards'));
-  d.blocks.top.forEach((rank, i) => {
-    const b = blockOf(rank);
-    const best = dayOf(b.bestDay);
-    let plain;
-    if (b.noForecastDays === b.len) plain = 'too far out to forecast';
-    else if (b.bigDays) plain = `${best?.tier ?? 'BIG'} day ${dlabel(b.bestDay)}`;
-    else if (b.noForecastDays) plain = `${b.noForecastDays} of ${b.len} days not forecast yet`;
-    else if (b.lowSkillDays) plain = 'over a week out: unreliable';
-    else plain = 'no big day forecast';
-    const flags = [];
-    if (b.noForecastDays) flags.push(`${b.noForecastDays}/${b.len} days beyond forecast`);
-    else if (b.lowSkillDays) flags.push(`${b.lowSkillDays}/${b.len} days >7 d out`);
-    if (b.bigDays) flags.push(`${b.bigDays} BIG+ day${b.bigDays > 1 ? 's' : ''}`);
-    cards.append(el('button', { class: 'bcard', type: 'button', 'aria-pressed': String(S.block === rank), onclick: () => selectBlock(rank), 'aria-label': `Stay ${i + 1}: ${dlabel(b.start)} to ${dlabel(b.end)}, score ${b.score} of 100, likely range ${b.lo} to ${b.hi}. ${plain}` },
-      el('span', { class: 'rk', text: `#${i + 1} · ${b.len} days` }),
-      el('span', { class: 'dates', text: `${dnum(b.start)} ${mon(b.start)} → ${dnum(b.end)} ${mon(b.end)}` }),
-      el('span', { class: 'score', tip: 'score' }, String(Math.round(b.score)), el('small', { text: '/100' })),
-      el('span', { class: 'bandbar', tip: 'band' }, el('i', { style: `left:${b.lo}%;width:${Math.max(2, b.hi - b.lo)}%` }), el('b', { style: `left:${b.score}%` })),
-      el('span', { class: 'band adv', text: `band ${Math.round(b.lo)}–${Math.round(b.hi)}` }),
-      el('span', { class: 'minidays adv' }, b.days.map((x) => el('span', { 'data-tier': x.tier ?? '', 'data-has': x.has ? '1' : '0', title: `${dlabel(x.date)}: ${x.has ? x.tier : 'no forecast yet'}` }))),
-      el('span', { class: 'flags simple', text: plain }),
-      el('span', { class: 'flags adv', text: flags.join(' · ') || 'inside 7 days' }),
-    ));
-  });
-
-  // day strip: today -> end of trip
-  const strip = clear($('daystrip'));
+  const easy = simple();
+  clear(strip);
   const days = d.days.filter((x) => x.date >= d.today);
   let seenTrip = false;
   for (const x of days) {
     const firstTrip = x.inTrip && !seenTrip && days[0] !== x;
     if (x.inTrip) seenTrip = true;
-    const tierTxt = !x.tier ? '?' : x.tier === 'NO-GO' ? '–' : x.tier;
+    const tierTxt = !x.tier ? '?' : x.tier === 'NO-GO' ? (easy ? '' : '–') : x.tier;
     strip.append(el('button', {
       class: `chip${firstTrip ? ' sep' : ''}`, type: 'button', role: 'option', 'aria-selected': String(S.day === x.date),
       'data-tier': x.tier ?? '', 'data-trip': x.inTrip ? '1' : '0', 'data-low': x.lowSkill ? '1' : '0',
@@ -226,19 +215,71 @@ function renderBlocks() {
     }, el('span', { class: 'wd', text: wd(x.date) }), el('span', { class: 'dn', text: dnum(x.date) }), el('span', { class: 'tr', text: tierTxt }), el('span', { class: 'sc adv', text: x.score != null ? String(Math.round(x.score)) : '·' })));
   }
   const sel = strip.querySelector('[aria-selected="true"]');
-  if (sel) strip.scrollLeft = Math.max(0, sel.offsetLeft - strip.clientWidth / 2 + 22);
+  if (sel) strip.scrollLeft = Math.max(0, sel.offsetLeft - strip.clientWidth / 2 + 24);
+  return days;
+}
 
+function renderBlocksOverview() {
+  const d = S.d, c = d.blocks.call;
+  const box = clear($('ovblocks'));
+  const text = c.text.replace(/^(Book|Lean|Hold):\s*/, '');
+  const cut = text.indexOf('. ');
+  box.append(
+    el('div', {}, el('span', { class: 'hero-tag', 'data-level': c.level, text: { book: 'BOOK', lean: 'LEAN', hold: 'HOLD' }[c.level] ?? '' }), info('call')),
+    el('p', { class: 'hero-h', text: cut > 0 ? text.slice(0, cut + 1) : text }),
+    cut > 0 ? el('p', { class: 'hero-p', text: text.slice(cut + 2) }) : null,
+    el('div', { class: 'list-h' }, el('span', { text: 'Best stays so far' }), el('span', {}, 'Score out of 100', info('scoreband'))),
+  );
+  d.blocks.top.forEach((rank, i) => {
+    const b = blockOf(rank);
+    const dates = mon(b.start) === mon(b.end) ? `${dnum(b.start)}–${dnum(b.end)} ${mon(b.end)}` : `${dnum(b.start)} ${mon(b.start)} – ${dnum(b.end)} ${mon(b.end)}`;
+    box.append(el('button', { class: 'stay', type: 'button', 'aria-pressed': String(S.block === rank && S.range === 'block'), onclick: () => selectBlock(rank), 'aria-label': `Stay ${i + 1}: ${dlabel(b.start)} to ${dlabel(b.end)}, score ${Math.round(b.score)} of 100, likely range ${Math.round(b.lo)} to ${Math.round(b.hi)}. ${stayReason(b)}` },
+      el('span', { class: 'n', text: String(i + 1) }),
+      el('span', { class: 'main' }, el('b', {}, dates, el('i', { text: `${b.len} days` })), el('small', { text: stayReason(b) })),
+      el('span', { class: 'sc' }, el('b', {}, String(Math.round(b.score)), el('small', { text: '/100' })), el('span', { class: 'bandbar' }, el('i', { style: `left:${b.lo}%;width:${Math.max(3, b.hi - b.lo)}%` }), el('b', { style: `left:${b.score}%` })))));
+  });
+  const days = renderDayStrip($('ovstrip'));
+  const notes = [];
+  if (days.some((x) => x.tier === 'BIG' || x.tier === 'XXL')) notes.push('Pink: big-wave day');
+  if (days.some((x) => x.lowSkill)) notes.push('Faded: over a week away, less reliable');
+  $('ovcaption').textContent = notes.join(' · ');
+}
+
+function renderBlocks() {
+  if (simple()) return renderBlocksOverview();
+  const d = S.d;
+  const call = $('call');
+  call.dataset.level = d.blocks.call.level;
+  clear(call).append(el('b', { tip: 'call', text: { book: 'BOOK', lean: 'LEAN', hold: 'HOLD' }[d.blocks.call.level] ?? '' }), ' · ', d.blocks.call.text.replace(/^(Book|Lean|Hold):\s*/, ''));
+
+  const cards = clear($('blockcards'));
+  d.blocks.top.forEach((rank, i) => {
+    const b = blockOf(rank);
+    const flags = [];
+    if (b.noForecastDays) flags.push(`${b.noForecastDays}/${b.len} days beyond forecast`);
+    else if (b.lowSkillDays) flags.push(`${b.lowSkillDays}/${b.len} days >7 d out`);
+    if (b.bigDays) flags.push(`${b.bigDays} BIG+ day${b.bigDays > 1 ? 's' : ''}`);
+    cards.append(el('button', { class: 'bcard', type: 'button', 'aria-pressed': String(S.block === rank), onclick: () => selectBlock(rank), 'aria-label': `Stay ${i + 1}: ${dlabel(b.start)} to ${dlabel(b.end)}, score ${b.score} of 100, likely range ${b.lo} to ${b.hi}. ${stayReason(b)}` },
+      el('span', { class: 'rk', text: `#${i + 1} · ${b.len} days` }),
+      el('span', { class: 'dates', text: `${dnum(b.start)} ${mon(b.start)} → ${dnum(b.end)} ${mon(b.end)}` }),
+      el('span', { class: 'score', tip: 'score' }, String(Math.round(b.score)), el('small', { text: '/100' })),
+      el('span', { class: 'bandbar', tip: 'band' }, el('i', { style: `left:${b.lo}%;width:${Math.max(2, b.hi - b.lo)}%` }), el('b', { style: `left:${b.score}%` })),
+      el('span', { class: 'band', text: `band ${Math.round(b.lo)}–${Math.round(b.hi)}` }),
+      el('span', { class: 'minidays' }, b.days.map((x) => el('span', { 'data-tier': x.tier ?? '', 'data-has': x.has ? '1' : '0', title: `${dlabel(x.date)}: ${x.has ? x.tier : 'no forecast yet'}` }))),
+      el('span', { class: 'flags', text: flags.join(' · ') || 'inside 7 days' }),
+    ));
+  });
+
+  renderDayStrip($('daystrip'));
   clear($('striplegend')).append(
     el('span', { class: 'key', tip: 'tier' }, el('i', { class: 'sw', style: 'background:var(--t2)' }), 'BIG'),
     el('span', { class: 'key', tip: 'tier' }, el('i', { class: 'sw', style: 'background:var(--t3)' }), 'XXL'),
     el('span', { class: 'key', tip: 'tier', text: '– no-go' }),
     el('span', { class: 'key', tip: 'lowskill' }, el('i', { class: 'sw', style: 'background:none;border:1px dashed var(--ink-3)' }), '7+ days out'),
     el('span', { class: 'key', tip: 'nofc', text: '? no forecast yet' }),
-    el('span', { class: 'key adv', tip: 'dayscore', text: 'number = day score' }),
+    el('span', { class: 'key', tip: 'dayscore', text: 'number = day score' }),
   );
-  $('skillnote').textContent = simple()
-    ? 'Tap a day for its details. Dashed days are more than a week away and often change.'
-    : `Forecasts more than ~${d.thresholds.lowSkillDays} days out have low skill: read those days as a hint, not a plan. Scores are pulled toward a climatological prior as lead time grows and as the models disagree; "?" days are beyond every model and score on the prior alone.`;
+  $('skillnote').textContent = `Forecasts more than ~${d.thresholds.lowSkillDays} days out have low skill: read those days as a hint, not a plan. Scores are pulled toward a climatological prior as lead time grows and as the models disagree; "?" days are beyond every model and score on the prior alone.`;
 
   const tb = clear($('blocktable'));
   tb.append(el('tr', {}, ['#', 'Stay', 'Days', 'Score', 'Band', 'Best day', '>7 d', 'No fcst'].map((h) => el('th', { text: h }))));
@@ -278,7 +319,7 @@ function renderVerdict() {
   } else if (x.window) {
     winVal = x.window.label;
     if (x.tier === 'NO-GO') winWhy = `Below big-wave size, so a full session is unlikely. If anyone is out, it will be around ${hm(x.window.peakHour)}.`;
-    else winWhy = simple() ? `Most likely around ${hm(x.window.peakHour)}.` : `Peak near ${hm(x.window.peakHour)}${r ? ` · ${tidePhrase(r.tideP, r.tideRising)}` : ''}${r?.light ? ` · ${r.light.kind}` : ''}`;
+    else winWhy = simple() ? `Surfers are most likely out around ${hm(x.window.peakHour)}.` : `Peak near ${hm(x.window.peakHour)}${r ? ` · ${tidePhrase(r.tideP, r.tideRising)}` : ''}${r?.light ? ` · ${r.light.kind}` : ''}`;
   } else {
     winVal = 'No session expected';
     const why = x.tier === 'NO-GO'
@@ -291,6 +332,34 @@ function renderVerdict() {
   const level = !isNum(x.towin) ? 'unlikely' : x.towin >= th.towinLikely ? 'likely' : x.towin >= th.towinPossible ? 'possible' : 'unlikely';
   const marginal = x.window && (x.tier === 'NO-GO' || (isNum(x.towin) && x.towin < th.towinPossible));
 
+  if (simple()) {
+    const away = x.lead === 0 ? 'today' : x.lead === 1 ? 'tomorrow' : x.lead > 0 ? `${x.lead} days away` : 'past';
+    const fact = (label, tipKey, main, sub) => el('div', {}, el('dt', {}, label, tipKey ? info(tipKey) : null), el('dd', {}, el('b', { text: main }), sub ? el('small', { text: sub }) : null));
+    body.append(
+      el('div', { class: 'dayhead' }, el('h3', {}, dlabel(x.date), el('span', { text: `${away}${x.inTrip ? '' : ' · before your trip'}` })),
+        el('span', { style: 'display:inline-flex;align-items:center' }, el('span', { class: 'tierpill', 'data-tier': x.tier ?? '', text: x.tier ?? 'No forecast' }), info('tier'))),
+      el('div', { class: 'when-l' }, marginal ? 'Best bet, if you go anyway' : 'Be at the Fort', info('window')),
+      el('div', { class: 'when-v', text: winVal }),
+      el('p', { class: 'why', text: winWhy }),
+    );
+    if (x.tier) body.append(el('div', { class: 'chance' },
+      el('div', { class: 'row' }, el('span', {}, `Chance surfers are out: ${level}`, info('towin')), el('b', { text: isNum(x.towin) ? `${x.towin}%` : '–' })),
+      el('div', { class: 'track', 'data-level': level, role: 'img', 'aria-label': `Chance surfers are out: ${x.towin ?? 0} percent` }, el('i', { style: `width:${x.towin ?? 0}%` }))));
+    if (x.storm) body.append(el('div', { class: 'flag', text: `Storm-size sea (forecasts reach ${th.stormHs} m or more). Waves this big usually arrive with their own gale: sessions are doubtful and the road to the Fort can close. Check the IPMA warnings.` }));
+    const facts = el('dl', { class: 'facts' });
+    if (r) {
+      facts.append(
+        fact('Waves', 'waves', `${mft(r.hs)} · ${r.tp} s apart`, `from the ${compass(r.dir)} · breaking waves about ${faceTxt(r.face).replace('~', '')}`),
+        fact('Wind', 'wind', isNum(r.wind) ? `${compass(r.windDir)} ${kk(r.wind)}` : '–', windWord(r.windSector)),
+        fact('Confidence', 'confidence', `${x.agree} of ${x.nModels} forecasts agree`, x.lowSkill ? 'more than a week away: unreliable' : `${away}: forecasts this close are usually right`));
+    }
+    facts.append(
+      fact('Daylight', 'light', `${hm(s.sunrise)}–${hm(s.sunset)}`, `golden hour ${golden}`),
+      fact('Tides', 'tide', x.tides.map((e) => `${e.type === 'high' ? 'High' : 'Low'} ${hm(e.t)}`).join(' · ') || '–', ''));
+    body.append(facts, el('p', { class: 'fortnote', text: d.fort.short ?? `Fort: ${d.fort.hours}.` }));
+    return;
+  }
+
   body.append(
     el('div', { class: 'vtop' },
       el('div', { class: 'tier', 'data-tier': x.tier ?? '', tip: 'tier' }, x.tier ?? '?', el('small', { text: x.tier ? `${x.agree} of ${x.nModels} forecasts` : 'no data' })),
@@ -301,29 +370,19 @@ function renderVerdict() {
   );
   if (x.storm) body.append(el('div', { class: 'flag', text: `Storm-size sea (forecasts reach ${th.stormHs} m or more). Waves this big usually arrive with their own gale: sessions are doubtful and the road to the Fort can close. Check the IPMA warnings.` }));
 
-  const tides = x.tides.map((e) => `${e.type === 'high' ? 'High' : 'Low'} ${hm(e.t)}`).join(' · ');
   const tidesFull = x.tides.map((e) => `${e.type === 'high' ? 'H' : 'L'} ${hm(e.t)} ${e.h.toFixed(1)}`).join(' · ');
   const grid = el('div', { class: 'kvs' });
-  if (simple()) {
-    if (r) {
-      grid.append(
-        kv('Waves', `${mft(r.hs)} · ${r.tp} s apart`, `from the ${compass(r.dir)} · biggest breaking waves ${faceTxt(r.face)}`, { tip: 'waves' }),
-        kv('Wind', isNum(r.wind) ? `${compass(r.windDir)} ${kk(r.wind)}` : '–', windWord(r.windSector), { tip: 'wind' }));
-    }
-    grid.append(kv('Light and tide', `Sun ${hm(s.sunrise)}–${hm(s.sunset)}`, `golden hour ${golden}${tides ? ` · ${tides}` : ''}`, { tip: 'light' }));
-  } else {
-    if (r) {
-      grid.append(
-        kv(x.window ? 'Swell at peak' : 'Swell (biggest daylight hour)', `${mft(r.hs)} @ ${r.tp} s`, `${dirTxt(r.dir)} · models ${r.hsMin}–${r.hsMax} m`, { tip: 'waves' }),
-        kv('Est. largest faces', faceTxt(r.face), `rough: ±25% (index ${r.si}; BIG ≥ ${th.big.si_min}, XXL ≥ ${th.xxl.si_min})`, { tip: 'faces' }),
-        kv('Wind', isNum(r.wind) ? `${compass(r.windDir)} ${kk(r.wind)}` : '–', isNum(r.gust) ? `gusts ${kk(r.gust)} · ${r.windSector ?? ''}` : (r.windSector ?? ''), { tip: 'wind' }),
-        kv('Confidence', `${x.lead} d out · ${x.agree}/${x.nModels} agree`, x.lowSkill ? 'low skill beyond ~7 days' : x.scoreSd != null ? `model spread ±${x.scoreSd} pts on score ${x.score}` : `score ${x.score ?? '–'}`, { tip: 'confidence' }));
-    }
+  if (r) {
     grid.append(
-      kv(`Tide (m above ${d.tide.datum})`, tidesFull || '–', r ? tidePhrase(r.tideP, r.tideRising) + ' at that hour' : '', { wide: true, tip: 'tide' }),
-      kv('Light', `Sunrise ${hm(s.sunrise)} · sunset ${hm(s.sunset)}`, `golden hour ${golden}${r?.light ? ` · ${r.light.kind} (sun ${r.light.bearing}°, ${r.light.elevation}° up)` : ''}`, { wide: true, tip: 'light' }));
+      kv(x.window ? 'Swell at peak' : 'Swell (biggest daylight hour)', `${mft(r.hs)} @ ${r.tp} s`, `${dirTxt(r.dir)} · models ${r.hsMin}–${r.hsMax} m`, { tip: 'waves' }),
+      kv('Est. largest faces', faceTxt(r.face), `rough: ±25% (index ${r.si}; BIG ≥ ${th.big.si_min}, XXL ≥ ${th.xxl.si_min})`, { tip: 'faces' }),
+      kv('Wind', isNum(r.wind) ? `${compass(r.windDir)} ${kk(r.wind)}` : '–', isNum(r.gust) ? `gusts ${kk(r.gust)} · ${r.windSector ?? ''}` : (r.windSector ?? ''), { tip: 'wind' }),
+      kv('Confidence', `${x.lead} d out · ${x.agree}/${x.nModels} agree`, x.lowSkill ? 'low skill beyond ~7 days' : x.scoreSd != null ? `model spread ±${x.scoreSd} pts on score ${x.score}` : `score ${x.score ?? '–'}`, { tip: 'confidence' }));
   }
-  body.append(grid, el('p', { class: simple() ? 'plain' : 'note', text: simple() ? (d.fort.short ?? `Fort: ${d.fort.hours}.`) : `Fort: ${d.fort.hours}. ${d.fort.note}` }));
+  grid.append(
+    kv(`Tide (m above ${d.tide.datum})`, tidesFull || '–', r ? tidePhrase(r.tideP, r.tideRising) + ' at that hour' : '', { wide: true, tip: 'tide' }),
+    kv('Light', `Sunrise ${hm(s.sunrise)} · sunset ${hm(s.sunset)}`, `golden hour ${golden}${r?.light ? ` · ${r.light.kind} (sun ${r.light.bearing}°, ${r.light.elevation}° up)` : ''}`, { wide: true, tip: 'light' }));
+  body.append(grid, el('p', { class: 'note', text: `Fort: ${d.fort.hours}. ${d.fort.note}` }));
 }
 
 // ---------------------------------------------------------------- right now
@@ -331,34 +390,39 @@ function renderLive() {
   const d = S.d, L = d.live;
   const body = clear($('livebody'));
   $('livetime').textContent = `as of ${dt(L.t)}`;
-  const state = L.on ? 'yes, likely out now' : !L.daylight ? 'no, it is dark' : isNum(L.towin) && L.towin >= d.thresholds.towinPossible ? 'possibly' : 'no';
-  body.append(el('div', { class: 'status', 'data-on': L.on ? '1' : '0' }, el('i'), el('span', { tip: 'signal', text: `Surfers out? ${state}` }), ` · ${isNum(L.towin) ? L.towin : 0}%`));
-  const g = el('div', { class: 'livegrid', style: 'margin-top:8px' });
   const o = d.buoy.ok ? L.obs : null;
+  const possible = isNum(L.towin) && L.towin >= d.thresholds.towinPossible;
   if (simple()) {
-    g.append(
-      kv('Waves now', `${mft(L.hs)} · ${L.tp} s apart`, o ? `buoy measured ${o.hs} m at ${hm(o.t)}` : 'from the forecasts (no live buoy)', { tip: o ? 'buoy' : 'waves' }),
-      kv('Wind now', isNum(L.wind) ? `${compass(L.windDir)} ${kk(L.wind)}` : '–', windWord(L.windSector), { tip: 'wind' }));
-  } else {
-    if (o) {
-      const pct = isNum(o.ratio) ? Math.round((o.ratio - 1) * 100) : null;
-      g.append(
-        kv(`Buoy observed · ${hm(o.t)}`, mft(o.hs), `${d.buoy.station}${d.buoy.distKm ? ` · ${d.buoy.distKm} km away` : ''} · ${ago(o.t, d.generatedAt)} · wave height only`, { tip: 'buoy' }),
-        kv('Models, same hour', mft(o.modelHs), pct == null ? '' : pct === 0 ? 'buoy matches the models' : `buoy reads ${Math.abs(pct)}% ${pct < 0 ? 'lower' : 'higher'}`, { tip: 'models' }),
-        kv('Sea now · buoy-corrected', `${mft(L.hs)} @ ${L.tp} s`, `${dirTxt(L.dir)} · period and direction from the models`, { tip: 'corrected' }),
-        kv('Sea state tier', L.tier ?? '–', `est. faces ${faceTxt(L.face)}`, { tip: 'tier' }));
-    } else {
-      g.append(
-        kv('Model nowcast (not observed)', `${mft(L.hs)} @ ${L.tp} s`, `${dirTxt(L.dir)} · est. faces ${faceTxt(L.face)}`, { tip: 'waves' }),
-        kv('Sea state tier', L.tier ?? '–', 'from the models, current hour', { tip: 'tier' }));
-    }
-    g.append(
-      kv('Wind now', isNum(L.wind) ? `${compass(L.windDir)} ${kk(L.wind)}` : '–', isNum(L.gust) ? `gusts ${kk(L.gust)} · ${L.windSector ?? ''}` : '', { tip: 'wind' }),
-      kv('Tide now', isNum(L.tideLevel) ? `${L.tideLevel.toFixed(1)} m ${L.tideRising ? '↑ rising' : '↓ falling'}` : '–', `above ${d.tide.datum}`, { tip: 'tide' }));
+    const headline = L.on ? 'Surfers are probably out right now.' : !L.daylight ? 'Nobody is out: it is dark.' : possible ? 'A few surfers might be out.' : 'Nobody is likely to be out.';
+    const fact = (label, tipKey, main, sub) => el('div', {}, el('dt', {}, label, tipKey ? info(tipKey) : null), el('dd', {}, el('b', { text: main }), sub ? el('small', { text: sub }) : null));
+    body.append(
+      el('div', { class: 'nowline', 'data-on': L.on ? '1' : '0' }, el('i', { class: 'dot' }), headline),
+      el('dl', { class: 'facts' },
+        fact('Waves', o ? 'buoy' : 'waves', `${mft(L.hs)} · ${L.tp} s apart`, o ? `the buoy off Nazaré measured ${o.hs} m at ${hm(o.t)}` : 'from the forecasts: the buoy is not reporting'),
+        fact('Wind', 'wind', isNum(L.wind) ? `${compass(L.windDir)} ${kk(L.wind)}` : '–', windWord(L.windSector))));
+    return;
   }
+  const state = L.on ? 'ON: teams likely out' : !L.daylight ? 'Dark: nobody out' : possible ? 'Possible' : 'Not on';
+  body.append(el('div', { class: 'status', 'data-on': L.on ? '1' : '0' }, el('i'), el('span', { tip: 'signal', text: `Surfers-out signal ${isNum(L.towin) ? L.towin : 0}% · ${state}` })));
+  const g = el('div', { class: 'livegrid', style: 'margin-top:8px' });
+  if (o) {
+    const pct = isNum(o.ratio) ? Math.round((o.ratio - 1) * 100) : null;
+    g.append(
+      kv(`Buoy observed · ${hm(o.t)}`, mft(o.hs), `${d.buoy.station}${d.buoy.distKm ? ` · ${d.buoy.distKm} km away` : ''} · ${ago(o.t, d.generatedAt)} · wave height only`, { tip: 'buoy' }),
+      kv('Models, same hour', mft(o.modelHs), pct == null ? '' : pct === 0 ? 'buoy matches the models' : `buoy reads ${Math.abs(pct)}% ${pct < 0 ? 'lower' : 'higher'}`, { tip: 'models' }),
+      kv('Sea now · buoy-corrected', `${mft(L.hs)} @ ${L.tp} s`, `${dirTxt(L.dir)} · period and direction from the models`, { tip: 'corrected' }),
+      kv('Sea state tier', L.tier ?? '–', `est. faces ${faceTxt(L.face)}`, { tip: 'tier' }));
+  } else {
+    g.append(
+      kv('Model nowcast (not observed)', `${mft(L.hs)} @ ${L.tp} s`, `${dirTxt(L.dir)} · est. faces ${faceTxt(L.face)}`, { tip: 'waves' }),
+      kv('Sea state tier', L.tier ?? '–', 'from the models, current hour', { tip: 'tier' }));
+  }
+  g.append(
+    kv('Wind now', isNum(L.wind) ? `${compass(L.windDir)} ${kk(L.wind)}` : '–', isNum(L.gust) ? `gusts ${kk(L.gust)} · ${L.windSector ?? ''}` : '', { tip: 'wind' }),
+    kv('Tide now', isNum(L.tideLevel) ? `${L.tideLevel.toFixed(1)} m ${L.tideRising ? '↑ rising' : '↓ falling'}` : '–', `above ${d.tide.datum}`, { tip: 'tide' }));
   body.append(g);
   if (!d.buoy.ok) {
-    body.append(el('p', { class: 'note' }, simple() ? 'The buoy off Nazaré is not reporting, so this uses the forecasts for the current hour. ' : `No live buoy (tried ${d.buoy.attempts.map((a) => a.label).join('; ') || 'none'}). The signal runs on the models’ current hour plus forecast wind. `,
+    body.append(el('p', { class: 'note' }, `No live buoy (tried ${d.buoy.attempts.map((a) => a.label).join('; ') || 'none'}). The signal runs on the models’ current hour plus forecast wind. `,
       el('a', { href: 'https://www.hidrografico.pt/boias', target: '_blank', rel: 'noopener', text: 'Instituto Hidrográfico buoy page' }), '.'));
   }
 }
@@ -408,22 +472,28 @@ function renderCharts() {
   S.geom = { ML, PW, T0, T1, i0, i1 };
 
   // shared background: night, golden hour, selected day, midnights, "now"
+  // in the overview, night and golden-hour bands are drawn only when a day is wide enough to read them
+  const shade = !easy || spanDays <= 4.5;
   const backdrop = (svg, top, bot) => {
     const h = bot - top;
     const rect = (a, b, fill) => { if (b > T0 && a < T1) svg.append(sv('rect', { x: cx(a), y: top, width: Math.max(0, cx(b) - cx(a)), height: h, style: `fill:${fill}` })); };
     for (const [date, s] of sunDays) {
-      rect(s.midnight, s.sunrise, 'var(--night)');
-      rect(s.sunset, s.midnight + 86400, 'var(--night)');
-      rect(s.sunrise, s.goldenAmEnd, 'var(--golden)');
-      rect(s.goldenPmStart, s.sunset, 'var(--golden)');
-      if (date === S.day && spanDays > 1.5) svg.append(sv('rect', { x: cx(s.midnight), y: top, width: cx(s.midnight + 86400) - cx(s.midnight), height: h, style: 'fill:none;stroke:var(--ink-2);stroke-width:1' }));
+      if (shade) {
+        rect(s.midnight, s.sunrise, 'var(--night)');
+        rect(s.sunset, s.midnight + 86400, 'var(--night)');
+        rect(s.sunrise, s.goldenAmEnd, 'var(--golden)');
+        rect(s.goldenPmStart, s.sunset, 'var(--golden)');
+      }
+      if (date === S.day && spanDays > 1.5) svg.append(sv('rect', { x: cx(s.midnight), y: top, width: cx(s.midnight + 86400) - cx(s.midnight), height: h, style: easy ? 'fill:var(--band)' : 'fill:none;stroke:var(--ink-2);stroke-width:1' }));
       if (s.midnight > T0 && s.midnight < T1) svg.append(sv('line', { x1: x(s.midnight), x2: x(s.midnight), y1: top, y2: bot, style: 'stroke:var(--grid);stroke-width:1' }));
     }
     if (now > T0 && now < T1) svg.append(sv('line', { x1: x(now), x2: x(now), y1: top, y2: bot, style: 'stroke:var(--ink-2);stroke-width:1' }));
   };
 
   // every panel gets an HTML header (title with an explanation, optional note) above its SVG
-  const frame = (title, tipKey, note, svg) => stack.append(el('div', { class: 'cp' }, el('div', { class: 'cp-head' }, el('span', { class: 'cp-title', tip: tipKey, text: title }), note ? el('span', { class: 'cp-note', text: note }) : null), svg));
+  const key = (swatch, label) => el('span', { class: 'key' }, swatch, label);
+  const sw = (style, cls = 'sw') => el('i', { class: cls, style });
+  const frame = (title, tipKey, note, svg) => stack.append(el('div', { class: 'cp' }, el('div', { class: 'cp-head' }, el('span', { class: 'cp-title' }, title, info(tipKey)), note ? el('span', { class: 'cp-note' }, note) : null), svg));
   const panel = ({ title, tip, note, h, domain, ticks, tickFmt = (v) => String(v), draw }) => {
     const H = Math.round(h * (W >= 820 ? 1.45 : big ? 1.25 : 1));
     const top = 5, bot = H - 3;
@@ -466,14 +536,17 @@ function renderCharts() {
       svg.append(sv('text', { x: tx, y: H - 2, class: 'ref' }, label));
       lastEnd = tx + label.length * 5.4;
     }
-    frame('Chance surfers are out', 'strip', easy ? 'stronger pink = more likely' : 'tow-in likelihood · bar = best window', svg);
+    frame('Chance surfers are out', 'strip', easy ? [key(sw('background:var(--t2)'), 'possible'), key(sw('background:var(--t3)'), 'likely'), key(sw('border-color:var(--ink)', 'sw line'), 'best hours')] : 'tow-in likelihood · bar = best window', svg);
   }
 
   // 1. wave height: the average with its spread (simple), or every model (detailed), plus the buoy
   const hsVals = I.flatMap((i) => [d.consensus.hsMax[i], ...d.models.map((m) => m.hs[i])]).filter(isNum);
   const hsMax = niceMax(Math.max(4, ...hsVals, ...d.buoy.history.filter((o) => o.t >= T0 && o.t <= T1).map((o) => o.hs).filter(isNum)), [4, 6, 8, 10, 12, 16, 20]);
   panel({
-    title: 'Wave height (m)', tip: 'cheight', note: `dashed: BIG needs ${d.thresholds.big.hs_min_m} m, XXL ${d.thresholds.xxl.hs_min_m} m`, h: easy ? 150 : 128, domain: [0, hsMax], ticks: [0, hsMax / 2, hsMax],
+    title: 'Wave height (m)', tip: 'cheight', h: easy ? 150 : 128, domain: [0, hsMax], ticks: [0, hsMax / 2, hsMax],
+    note: easy
+      ? [key(sw('border-color:var(--s1)', 'sw line'), 'forecast'), d.buoy.history.some((o) => o.t >= T0 && o.t <= T1) ? key(sw('', 'sw dot'), 'measured') : null, key(sw('border-color:var(--ink-2);border-top-style:dashed', 'sw line'), 'minimum for BIG and XXL')]
+      : `dashed: BIG needs ${d.thresholds.big.hs_min_m} m, XXL ${d.thresholds.xxl.hs_min_m} m`,
     draw: (svg, y) => {
       let up = '', dn = '';
       for (let k = 0; k < I.length; k++) {
@@ -521,8 +594,11 @@ function renderCharts() {
   const wVals = I.flatMap((i) => [d.wind.speed[i], d.wind.gust[i]]).filter(isNum);
   const wMax = niceMax(Math.max(40, ...wVals), [40, 60, 80, 100, 120, 160]);
   panel({
-    title: 'Wind (km/h)', tip: 'cwind', note: PW < 480 ? 'shade = gusts · arrows = blowing to' : 'line = speed · shade = gusts · arrows = blowing to · bright = offshore', h: 108, domain: [0, wMax], ticks: [0, wMax / 2, wMax],
-    draw: (svg, y, { top }) => {
+    title: 'Wind (km/h)', tip: easy ? 'wind' : 'cwind', h: 108, domain: [0, wMax], ticks: [0, wMax / 2, wMax],
+    note: easy
+      ? [key(sw('border-color:var(--wind)', 'sw line'), 'speed'), key(sw('background:var(--wind);opacity:0.3'), 'gusts'), key(sw('background:var(--good)'), 'good: calm or offshore')]
+      : PW < 480 ? 'shade = gusts · arrows = blowing to' : 'line = speed · shade = gusts · arrows = blowing to · bright = offshore',
+    draw: (svg, y, { top, bot }) => {
       const gy = I.map((i) => (isNum(d.wind.gust[i]) ? y(d.wind.gust[i]) : null));
       const sy = I.map((i) => (isNum(d.wind.speed[i]) ? y(d.wind.speed[i]) : null));
       const ok = I.map((_, k) => isNum(gy[k]) && isNum(sy[k]));
@@ -535,6 +611,16 @@ function renderCharts() {
       if (a) svg.append(sv('path', { d: `M${a}L${b}Z`, style: 'fill:var(--wind);opacity:0.16' }));
       line(svg, gy, 'var(--wind)', 1, 'opacity:0.55');
       line(svg, sy, 'var(--wind)');
+      if (easy) {
+        // one question answered at a glance: when is the wind good? (calm, or blowing from the land)
+        const bw = PW / ((T1 - T0) / 3600);
+        for (let k = 0; k < I.length; k++) {
+          const sec = d.wind.sector[I[k]];
+          const wdt = Math.min(bw + 0.5, ML + PW - X[k]);
+          if ((sec === 'offshore' || sec === 'calm') && d.wind.factor[I[k]] >= 0.7 && wdt > 0) svg.append(sv('rect', { x: X[k], y: bot - 4, width: wdt, height: 4, style: 'fill:var(--good)' }));
+        }
+        return;
+      }
       // arrows point the way the wind blows; drawn along the top edge
       const every = Math.max(1, Math.ceil(((T1 - T0) / 3600) / (PW / 22)));
       for (let k = 0; k < I.length; k++) {
@@ -588,18 +674,18 @@ function renderCharts() {
     stack.append(svg);
   }
 
-  // legend
+  // the overview labels each chart in its own header; the full view keeps one legend row
+  $('chartcaption').textContent = `Drag across the charts to read any hour.${shade ? ' Dark bands are night; gold bands are golden hour.' : ' Tap a day to look at it closely.'}`;
   const leg = clear($('legend'));
-  if (easy) leg.append(el('span', { class: 'key', tip: 'avg' }, el('i', { class: 'sw line', style: 'border-color:var(--s1)' }), 'forecast (average of 3)'));
-  else for (const m of d.models) leg.append(el('span', { class: 'key', tip: m.tpEst ? 'est' : 'models' }, el('i', { class: 'sw line', style: `border-color:var(${modelColor[m.id]})` }), `${m.label}${m.tpEst ? ' (period est.)' : ''}`));
-  leg.append(el('span', { class: 'key', tip: 'spread' }, el('i', { class: 'sw', style: 'background:var(--band);border:1px solid var(--line)' }), easy ? 'forecasts disagree' : 'model spread'));
+  for (const m of d.models) leg.append(el('span', { class: 'key', tip: m.tpEst ? 'est' : 'models' }, el('i', { class: 'sw line', style: `border-color:var(${modelColor[m.id]})` }), `${m.label}${m.tpEst ? ' (period est.)' : ''}`));
+  leg.append(el('span', { class: 'key', tip: 'spread' }, el('i', { class: 'sw', style: 'background:var(--band);border:1px solid var(--line)' }), 'model spread'));
   if (d.buoy.history.length) leg.append(el('span', { class: 'key', tip: 'buoy' }, el('i', { class: 'sw dot' }), 'buoy measured'));
   leg.append(
     el('span', { class: 'key' }, el('i', { class: 'sw', style: 'background:var(--night);border:1px solid var(--line)' }), 'night'),
     el('span', { class: 'key', tip: 'golden' }, el('i', { class: 'sw', style: 'background:var(--golden)' }), 'golden hour'),
     el('span', { class: 'key', tip: 'window' }, el('i', { class: 'sw line', style: 'border-color:var(--ink)' }), 'best hours'),
   );
-  if (!easy) leg.append(el('span', { class: 'key', tip: 'towin' }, el('i', { class: 'sw', style: 'background:var(--t1)' }), el('i', { class: 'sw', style: 'background:var(--t2)' }), el('i', { class: 'sw', style: 'background:var(--t3)' }), 'tow-in: faint / possible / likely'));
+  leg.append(el('span', { class: 'key', tip: 'towin' }, el('i', { class: 'sw', style: 'background:var(--t1)' }), el('i', { class: 'sw', style: 'background:var(--t2)' }), el('i', { class: 'sw', style: 'background:var(--t3)' }), 'tow-in: faint / possible / likely'));
   renderReadout();
   renderTable();
   placeCross();
@@ -626,13 +712,9 @@ function renderReadout() {
   const windTxt = isNum(w.speed[i]) ? `${compass(w.dir[i])} ${kk(w.speed[i])}` : '–';
   const towTxt = isNum(d.consensus.towin[i]) ? `${d.consensus.towin[i]}%` : '–';
   if (simple()) {
-    box.append(
-      el('div', { class: 'when' }, dt(t), el('span', { text: S.hover == null ? 'drag across the chart to read another hour' : lead >= 0 ? `in ${lead} h` : `${-lead} h ago` })),
-      row([sw('border-color:var(--s1)'), 'Waves'], 'waves', isNum(d.consensus.hs[i]) ? `${mft(d.consensus.hs[i])} · ${isNum(d.consensus.tp[i]) ? Math.round(d.consensus.tp[i]) : '–'} s apart` : 'no forecast yet'),
-      row([sw('border-color:var(--wind)'), 'Wind'], 'wind', `${windTxt}${WIND_SHORT[w.sector[i]] ? ` · ${WIND_SHORT[w.sector[i]]}` : ''}`),
-      row([sw('background:var(--t2)', 'sw'), 'Surfers out'], 'towin', towTxt),
-      row(['Breaking waves'], 'faces', faceTxt(d.consensus.face[i])),
-    );
+    const b = (text) => el('b', { text });
+    box.append(el('div', { class: 'readline' }, b(dt(t)), ': waves ', b(isNum(d.consensus.hs[i]) ? `${mft(d.consensus.hs[i])}, ${isNum(d.consensus.tp[i]) ? Math.round(d.consensus.tp[i]) : '–'} s apart` : 'not forecast yet'),
+      ' · wind ', b(`${windTxt}${WIND_SHORT[w.sector[i]] ? `, ${WIND_SHORT[w.sector[i]]}` : ''}`), ' · surfers out ', b(towTxt)));
     return;
   }
   box.append(el('div', { class: 'when' }, dt(t), el('span', { text: `${S.hover == null ? 'selected day' : lead >= 0 ? `+${lead} h` : `${lead} h`} · est. faces ${faceTxt(d.consensus.face[i])}` })));
@@ -698,9 +780,20 @@ function renderLinks() {
   const d = S.d;
   const body = clear($('linksbody'));
   const a = (href, label, note) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', tip: note || null }, label);
-  body.append(el('div', { class: 'sub-h', text: 'Webcams' }), el('div', { class: 'pills' }, d.links.webcams.map((w) => a(w.url, w.label.replace('MEO Beachcam · ', 'Cam: ')))));
-  body.append(el('div', { class: 'sub-h', text: 'Instagram' }), el('div', { class: 'pills' }, d.links.instagram.map((x) => a(`https://www.instagram.com/${encodeURIComponent(x.handle)}/`, `@${x.handle}`, x.note))));
-  body.append(el('div', { class: 'sub-h', text: 'Contest alerts and warnings' }), el('div', { class: 'pills' }, d.links.info.map((w) => a(w.url, w.label))));
+  const cam = (w) => a(w.url, w.label.replace('MEO Beachcam · ', 'Webcam: ').replace('YouTube live · ', 'YouTube live: '));
+  const ig = d.links.instagram.map((x) => a(`https://www.instagram.com/${encodeURIComponent(x.handle)}/`, `@${x.handle}`, x.note));
+  const other = d.links.info.map((w) => a(w.url, w.label));
+  if (simple()) {
+    body.append(
+      el('div', { class: 'cams' }, d.links.webcams.slice(0, 4).map(cam)),
+      el('details', { class: 'more' }, el('summary', { text: 'More: Instagram accounts, contest alerts, weather warnings' }),
+        el('div', { class: 'sub-h', text: 'People who post from the cliff' }), el('div', { class: 'pills' }, ig),
+        el('div', { class: 'sub-h', text: 'Alerts, warnings and other cams' }), el('div', { class: 'pills' }, [...other, ...d.links.webcams.slice(4).map(cam)])));
+    return;
+  }
+  body.append(el('div', { class: 'sub-h', text: 'Webcams' }), el('div', { class: 'pills' }, d.links.webcams.map(cam)));
+  body.append(el('div', { class: 'sub-h', text: 'Instagram' }), el('div', { class: 'pills' }, ig));
+  body.append(el('div', { class: 'sub-h', text: 'Contest alerts and warnings' }), el('div', { class: 'pills' }, other));
 }
 
 function renderFooter() {
@@ -754,7 +847,7 @@ document.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse') return;
   const n = tipTarget(e);
   // on touch, a label explains itself when tapped; taps on buttons and links keep doing their own job
-  if (n && !n.closest('button, a')) { if (tipFor === n) hideTip(); else showTip(n); } else hideTip();
+  if (n && (n.classList.contains('info') || !n.closest('button, a'))) { if (tipFor === n) hideTip(); else showTip(n); } else hideTip();
 });
 addEventListener('scroll', hideTip, { passive: true });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
@@ -777,7 +870,7 @@ $('theme').addEventListener('click', () => {
 });
 const wrap = $('chartwrap');
 let downX = null;
-wrap.addEventListener('pointerdown', (e) => { downX = e.clientX; onPointer(e); });
+wrap.addEventListener('pointerdown', (e) => { if (tipTarget(e)) return; downX = e.clientX; onPointer(e); });
 wrap.addEventListener('pointermove', (e) => { if (S.d && (e.pointerType === 'mouse' || e.buttons || e.pressure > 0)) onPointer(e); });
 wrap.addEventListener('pointerup', (e) => {
   // a tap (not a drag) on a multi-day view picks that day

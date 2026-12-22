@@ -22,8 +22,8 @@
   </div>
   <div class="tools">
     <div class="modeswitch" role="group" aria-label="Level of detail">
-      <button class="btn seg" data-mode="simple" type="button">Simple</button>
-      <button class="btn seg" data-mode="detailed" type="button">Detailed</button>
+      <button class="btn seg" data-mode="simple" type="button">Overview</button>
+      <button class="btn seg" data-mode="detailed" type="button">All data</button>
     </div>
     <button id="theme" class="btn icon" type="button" aria-label="Switch between dark and light mode" title="Dark / light"></button>
   </div>
@@ -35,21 +35,28 @@
   <section id="blocks" class="panel area-blocks" aria-labelledby="h-blocks">
     <div class="panel-head">
       <h2 id="h-blocks">Which days to book</h2>
-      <span class="hint">the best 3–4 day stays in your window</span>
+      <span class="hint adv">the best 3–4 day stays in your window</span>
     </div>
-    <p id="call" class="call"></p>
-    <div id="blockcards" class="blockcards"></div>
-    <div class="strip-head"><span>Day by day</span><span id="striplegend" class="legend"></span></div>
-    <div id="daystrip" class="daystrip" role="listbox" aria-label="Pick a day"></div>
-    <p class="note" id="skillnote"></p>
-    <details class="more adv">
-      <summary>All ranked stays</summary>
-      <div class="tablewrap"><table id="blocktable" class="tbl"></table></div>
-    </details>
+    <div id="ovblocks" class="simple"></div>
+    <div class="adv">
+      <p id="call" class="call"></p>
+      <div id="blockcards" class="blockcards"></div>
+      <div class="strip-head"><span>Day by day</span><span id="striplegend" class="legend"></span></div>
+      <div id="daystrip" class="daystrip" role="listbox" aria-label="Pick a day"></div>
+      <p class="note" id="skillnote"></p>
+      <details class="more">
+        <summary>All ranked stays</summary>
+        <div class="tablewrap"><table id="blocktable" class="tbl"></table></div>
+      </details>
+    </div>
   </section>
 
   <section id="verdict" class="panel area-verdict" aria-labelledby="h-verdict">
-    <div class="panel-head"><h2 id="h-verdict">The day you picked</h2><span id="verdictday" class="hint"></span></div>
+    <div class="panel-head"><h2 id="h-verdict">The day you picked</h2><span id="verdictday" class="hint adv"></span></div>
+    <div class="simple">
+      <div id="ovstrip" class="daystrip" role="listbox" aria-label="Pick a day"></div>
+      <p id="ovcaption" class="caption"></p>
+    </div>
     <div id="verdictbody"></div>
   </section>
 
@@ -59,19 +66,19 @@
       <div class="toolbar" role="group" aria-label="Time range">
         <button class="btn seg" data-range="day" type="button">Day</button>
         <button class="btn seg" data-range="block" type="button">Block</button>
-        <button class="btn seg" data-range="trip" type="button">Trip</button>
+        <button class="btn seg adv" data-range="trip" type="button">Trip</button>
         <button class="btn seg" data-range="all" type="button">All</button>
         <button class="btn seg adv" id="tabletoggle" type="button" aria-pressed="false">Table</button>
       </div>
     </div>
     <div id="readout" class="readout" aria-live="off"></div>
-    <div id="legend" class="legend chartlegend"></div>
+    <div id="legend" class="legend chartlegend adv"></div>
     <div id="chartwrap" class="chartwrap">
       <div id="stack" class="stack"></div>
       <div id="cross" class="cross" hidden></div>
     </div>
     <div id="tableview" class="tablewrap" hidden><table id="hourtable" class="tbl"></table></div>
-    <p class="note simple">Lisbon time. Drag across the chart to read any hour; tap a day to pick it. Switch to Detailed for period, direction, tide and each forecast model.</p>
+    <p id="chartcaption" class="caption simple"></p>
     <p class="note adv">Hourly, Lisbon time. Past ~5 days the models step 3–6 hourly, so hour-level detail is interpolation. Drag across the charts to read values.</p>
   </section>
 
@@ -81,7 +88,7 @@
   </section>
 
   <section id="links" class="panel area-links" aria-labelledby="h-links">
-    <div class="panel-head"><h2 id="h-links">See it for yourself</h2><span class="hint">webcams and people who post from the cliff</span></div>
+    <div class="panel-head"><h2 id="h-links">See it for yourself</h2><span class="hint adv">webcams and people who post from the cliff</span></div>
     <div id="linksbody"></div>
   </section>
 </main>

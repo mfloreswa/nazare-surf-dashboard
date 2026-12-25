@@ -153,9 +153,18 @@ export function monicanObs(heights, periods, directions, now) {
 /** Instituto Hidrográfico: the data behind its own Nazaré buoy viewer (monican.hidrografico.pt/boias.nazare). */
 async function buoyMonican(c, cfg, log) {
   const dtime = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  // the feed only answers requests that come from the viewer page: open it first and carry its session over
+  let cookie = '';
+  try {
+    const page = await fetch(c.page, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
+    cookie = page.headers.getSetCookie().map((x) => x.split(';')[0]).join('; ');
+    await page.text();
+  } catch (e) {
+    return { ok: false, error: `buoy page: ${e.name}: ${e.message}${e.cause?.code ? ` (${e.cause.code})` : ''}` };
+  }
   const ask = (par) => getJson(c.url, {
     retries: 1, timeoutMs: 20000, method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', Referer: c.page, ...(cookie ? { Cookie: cookie } : {}) },
     body: qs({ ...c.query, dtz: 'UTC', par, dtime }),
   });
   const heights = await ask(1);
@@ -165,7 +174,7 @@ async function buoyMonican(c, cfg, log) {
   log(`buoy monican: ${obs.length} hourly readings; latest ${JSON.stringify(obs[obs.length - 1] ?? null)}; periods ${periods.ok ? 'ok' : periods.error}; directions ${directions.ok ? 'ok' : directions.error}`);
   if (!obs.length) return { ok: false, error: 'no wave height in the response' };
   const here = cfg.sources.buoy.nazare;
-  return { ok: true, station: 'Nazaré Costeira buoy', lat: here.lat, lon: here.lon, obs };
+  return { ok: true, station: 'Nazaré Costeira buoy (Instituto Hidrográfico)', lat: here.lat, lon: here.lon, obs };
 }
 
 /** NOAA NDBC relay of GTS buoy reports: nearest station in the box that reports a wave height. */

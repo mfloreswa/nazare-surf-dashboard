@@ -36,7 +36,7 @@ const TIPS = {
   ctide: 'Sea level through the day, in metres above the lowest normal tide.',
   models: 'Three independent wave forecasts: ECMWF (European), GFS (American) and MFWAM (French). When they agree, trust the forecast more.',
   spread: 'The gap between the lowest and highest forecast. Narrow means they agree.',
-  buoy: 'A measuring buoy anchored 15 km off Nazaré. It reports wave height only, about 1 to 3 hours late.',
+  buoy: 'A measuring buoy anchored 15 km off Nazaré. It reports hourly: wave height, tallest wave, period and direction.',
   golden: 'Warm, low light just after sunrise and just before sunset: the best light for photos.',
   signal: 'The same likelihood score for this very hour, using the buoy off Nazaré and the current wind.',
   corrected: 'The forecast for this hour, nudged up or down by how far off it was at the buoy’s latest reading.',
@@ -740,7 +740,7 @@ function renderLive() {
   if (o) {
     const pct = isNum(o.ratio) ? Math.round((o.ratio - 1) * 100) : null;
     g.append(
-      kv(`Buoy observed at ${hm(o.t)}`, mft(o.hs), `${d.buoy.station}${d.buoy.distKm ? `, ${d.buoy.distKm} km away` : ''}, ${ago(o.t, d.generatedAt)}, wave height only`, { tip: 'buoy' }),
+      kv(`Buoy observed at ${hm(o.t)}`, mft(o.hs), `${d.buoy.station}${d.buoy.distKm ? `, ${d.buoy.distKm} km away` : ''}, ${ago(o.t, d.generatedAt)}${isNum(o.tp) ? `; ${o.tp} s apart` : ''}${isNum(o.dir) ? `, from ${compass(o.dir)}` : ''}${isNum(o.hmax) ? `, tallest wave ${mft(o.hmax)}` : ''}`, { tip: 'buoy' }),
       kv('Models, same hour', mft(o.modelHs), pct == null ? '' : pct === 0 ? 'buoy matches the models' : `buoy reads ${Math.abs(pct)}% ${pct < 0 ? 'lower' : 'higher'}`, { tip: 'models' }),
       kv('Sea now, buoy-corrected', `${mft(L.hs)} @ ${L.tp} s`, `${dirTxt(L.dir)}; period and direction from the models`, { tip: 'corrected' }),
       kv('Sea state tier', L.tier ?? '–', `est. faces ${faceTxt(L.face)}`, { tip: 'tier' }));
@@ -755,7 +755,7 @@ function renderLive() {
   body.append(g);
   if (!d.buoy.ok) {
     body.append(el('p', { class: 'note' }, `No live buoy (tried ${d.buoy.attempts.map((a) => a.label).join('; ') || 'none'}). The signal runs on the models’ current hour plus forecast wind. `,
-      el('a', { href: 'https://www.hidrografico.pt/boias', target: '_blank', rel: 'noopener', text: 'Instituto Hidrográfico buoy page' }), '.'));
+      el('a', { href: 'https://monican.hidrografico.pt/boias.nazare', target: '_blank', rel: 'noopener', text: 'Instituto Hidrográfico buoy page' }), '.'));
   }
 }
 

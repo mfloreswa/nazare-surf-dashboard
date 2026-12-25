@@ -6,17 +6,18 @@ import { makeFixture } from './fixture.mjs';
 import { predictTide } from '../scripts/lib/tide.mjs';
 import { sunTimes } from '../scripts/lib/sun.mjs';
 import { buildDashboard, sizeIndex, swellTier, windFactor, tideFactor } from '../scripts/lib/score.mjs';
+import { fetchBuoy, monicanObs } from '../scripts/lib/fetch.mjs';
 import { decideAlerts } from '../scripts/lib/alerts.mjs';
 import { lisbonMidnight, lisbonParts, addDays, fmtHM, interp } from '../scripts/lib/util.mjs';
 
 const cfg = yaml.load(fs.readFileSync(new URL('../config.yaml', import.meta.url), 'utf8'));
 const NOW = Date.parse('2026-12-20T19:30:00Z') / 1000;
 
-function dashAt(now, opts) {
+function dashAt(now, opts, buoyHistory) {
   const raw = makeFixture(now, opts);
   const today = lisbonParts(now).date;
   const tide = predictTide(lisbonMidnight(addDays(today, -3)), lisbonMidnight(addDays(cfg.trip.leave, 2)));
-  return buildDashboard({ raw, cfg, now, tide, sunFor: (d) => sunTimes(d, cfg.location.fort.lat, cfg.location.fort.lon) });
+  return buildDashboard({ raw, cfg, now, tide, sunFor: (d) => sunTimes(d, cfg.location.fort.lat, cfg.location.fort.lon), buoyHistory });
 }
 
 test('Lisbon time helpers', () => {
@@ -183,4 +184,40 @@ test('a dead buoy degrades to the model nowcast', () => {
   const d = dashAt(NOW, { buoy: false });
   assert.equal(d.buoy.ok, false);
   assert.equal(d.live.basis, 'model');
+});
+
+test('MONICAN buoy series: UTC times, gaps and bad values', () => {
+  const now = Date.parse('2026-12-25T08:30:00Z') / 1000;
+  const obs = monicanObs(
+    [{ SDATA: '2026-12-25 08:00', HS: '2.9', HMAX: '3.75' }, { SDATA: '2026-12-25 07:00', HS: '2.5', HMAX: null }, { SDATA: '2026-12-25 06:00', HS: 'NaN', HMAX: 'NaN' }, { SDATA: '2026-12-25 05:00', HS: null }],
+    [{ SDATA: '2026-12-25 08:00', TP: '16.1' }], undefined, now);
+  assert.deepEqual(obs, [
+    { t: Date.parse('2026-12-25T07:00:00Z') / 1000, hs: 2.5, hmax: null, tp: null, dir: null },
+    { t: Date.parse('2026-12-25T08:00:00Z') / 1000, hs: 2.9, hmax: 3.75, tp: 16.1, dir: null },
+  ]);
+  assert.deepEqual(monicanObs({ error: 'x' }, null, null, now), []);
+});
+
+test('a buoy far from Nazaré is refused', async () => {
+  const c = structuredClone(cfg);
+  c.sources.buoy.candidates = c.sources.buoy.candidates.filter((x) => x.kind === 'erddap_bbox');
+  const real = globalThis.fetch;
+  const reply = (lat, lon) => { globalThis.fetch = async () => new Response(JSON.stringify({ table: { columnNames: ['platform_code', 'platform_type', 'time', 'latitude', 'longitude', 'wvht'], rows: [['6200084', 'MOORED BUOYS', new Date().toISOString(), lat, lon, 4]] } })); };
+  try {
+    reply(42.12, -9.43);
+    const far = await fetchBuoy(c, () => {});
+    assert.equal(far.ok, false);
+    assert.match(far.error, /too far/);
+    reply(39.55, -9.2);
+    assert.equal((await fetchBuoy(c, () => {})).ok, true);
+  } finally { globalThis.fetch = real; }
+});
+
+test('stored buoy readings of unknown origin are dropped', () => {
+  const t = NOW - 7200;
+  const raw = makeFixture(NOW);
+  const d = dashAt(NOW, {}, [{ t, hs: 9 }, { t: t - 3600, hs: 2, src: 'ih_monican' }]);
+  assert.ok(!d.buoy.history.some((h) => h.hs === 9));
+  assert.ok(d.buoy.history.some((h) => h.t === t - 3600));
+  assert.ok(d.buoy.history.some((h) => h.t === raw.buoy.obs[0].t));
 });

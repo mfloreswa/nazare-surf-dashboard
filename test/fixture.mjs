@@ -49,7 +49,7 @@ export function makeFixture(now, { buoy = true } = {}) {
   const marine = { ok: true, fetchedAt: now, models, tried: models.map((m) => ({ id: m.id, label: m.label, ok: true })) };
   const obsT = Math.floor(now / 3600) * 3600 - 1800;
   const s = sea(obsT, 1.05, 0);
-  const buoyOk = { ok: true, fetchedAt: now, source: 'ndbc_latest', label: 'NOAA NDBC relay (nearest reporting wave buoy)', page: 'https://www.ndbc.noaa.gov/', station: 'NDBC 6201077', lat: 41.2, lon: -9.0, distKm: 183, obs: [{ t: obsT, hs: Math.round(s.hs * 10) / 10, hmax: null, tp: Math.round(s.tp), dir: s.dir }], attempts: [{ id: 'ih_monican', label: 'Instituto Hidrográfico · Nazaré (MONICAN)', ok: false, error: 'Nazaré buoy listed but no wave observation' }, { id: 'ndbc_latest', label: 'NOAA NDBC relay', ok: true, error: null }] };
+  const buoyOk = { ok: true, fetchedAt: now, source: 'ih_monican', label: 'Instituto Hidrográfico · Nazaré (MONICAN)', page: 'https://monican.hidrografico.pt/boias.nazare', station: 'Nazaré Costeira buoy', lat: 39.56, lon: -9.21, distKm: 0, obs: [{ t: obsT, hs: Math.round(s.hs * 10) / 10, hmax: null, tp: Math.round(s.tp), dir: s.dir }], attempts: [{ id: 'ih_monican', label: 'Instituto Hidrográfico · Nazaré (MONICAN)', ok: true, error: null }] };
   const buoyDown = { ok: false, fetchedAt: now, error: 'IH: inactive | NDBC: no station reports wave height', attempts: [{ id: 'ih_monican', label: 'Instituto Hidrográfico · Nazaré (MONICAN)', ok: false, error: 'inactive' }] };
   return { fetchedAt: now, marine, wind, buoy: buoy ? buoyOk : buoyDown, simulated: true };
 }

@@ -277,7 +277,7 @@ export function buildDashboard({ raw, cfg, now, tide, sunFor, buoyHistory = [] }
   const nowI = Math.max(0, Math.min(n - 1, Math.floor((now - gridStart) / 3600)));
   const b = raw.buoy?.ok ? raw.buoy : null;
   const obs = b ? b.obs[b.obs.length - 1] : null;
-  // the buoy reports height only and arrives 1-3 h late: compare it with the models at its own hour, then
+  // the buoy reading can be an hour or more old: compare it with the models at its own hour, then
   // carry that ratio forward to correct the models' current hour
   const obsI = obs ? Math.max(0, Math.min(n - 1, Math.round((obs.t - gridStart) / 3600))) : null;
   const modelAtObs = obsI == null ? null : cons.hs[obsI];
@@ -290,7 +290,7 @@ export function buildDashboard({ raw, cfg, now, tide, sunFor, buoyHistory = [] }
   const live = {
     t: now, basis: ratio != null ? 'buoy' : 'model',
     hs: round(liveHs, 1), tp: round(liveTp, 0), dir: round(liveDir, 0),
-    obs: obs ? { t: obs.t, hs: obs.hs, modelHs: round(modelAtObs, 1), ratio: round(ratio, 2) } : null,
+    obs: obs ? { t: obs.t, hs: obs.hs, hmax: obs.hmax ?? null, tp: round(obs.tp, 0), dir: round(obs.dir, 0), modelHs: round(modelAtObs, 1), ratio: round(ratio, 2) } : null,
     face: liveSi == null ? null : round(cfg.swell.size_index.face_k * liveSi, 0),
     tier: swellTier(liveHs, liveTp, liveDir, liveSi, cfg),
     modelHs: round(cons.hs[nowI], 1), modelTp: round(cons.tp[nowI], 0), modelDir: round(cons.dir[nowI], 0),
@@ -301,8 +301,10 @@ export function buildDashboard({ raw, cfg, now, tide, sunFor, buoyHistory = [] }
   };
 
   // --- buoy history kept across runs so observed-vs-forecast can be drawn
-  const hist = [...buoyHistory];
-  if (b) for (const o of b.obs) if (!hist.some((h) => h.t === o.t)) hist.push({ t: o.t, hs: o.hs, tp: o.tp ?? null, dir: o.dir ?? null, hmax: o.hmax ?? null });
+  // entries without a `src` predate the distance limit and may come from a buoy 285 km away: dropped
+  const fresh = b ? b.obs.map((o) => ({ t: o.t, hs: o.hs, tp: o.tp ?? null, dir: o.dir ?? null, hmax: o.hmax ?? null, src: b.source })) : [];
+  const freshT = new Set(fresh.map((o) => o.t));
+  const hist = [...buoyHistory.filter((h) => h.src && !freshT.has(h.t)), ...fresh];
   const keep = hist.filter((h) => h.t >= gridStart).sort((x, y) => x.t - y.t);
 
   const src = cfg.sources;

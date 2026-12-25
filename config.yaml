@@ -102,13 +102,14 @@ sources:
     source: "TICON-4 (https://www.seanoe.org/data/00980/109129/), CC-BY-NC-4.0, predicted with @neaps/tide-predictor. Checked against two third-party tables for 25 Dec, 1/4/8 Jan: within 7 min and 0.13 m."
   buoy:
     max_age_hours: 6          # older than this = not "live"
+    max_dist_km: 40           # a buoy farther than this says nothing about Nazaré and is not used
     candidates:               # tried in order until one returns a recent observation
       - id: "ih_monican"
-        kind: "ih_features"
+        kind: "ih_monican"
         label: "Instituto Hidrográfico · Nazaré (MONICAN)"
-        url: "https://api-features.hidrografico.pt/collections/buoys_Fugro_oceanor_wavescan/items?f=json&limit=100"
-        match: "nazar"
-        page: "https://www.hidrografico.pt/boias"
+        url: "https://monican.hidrografico.pt/json/boia.graph.php"   # feed behind the public viewer below
+        query: { id_est: 2, id_eqp: 2, gmt: "GMT", dbn: "monican", per: 1 }   # Nazaré Costeira, last 24 h
+        page: "https://monican.hidrografico.pt/boias.nazare"
       - id: "ndbc_latest"
         kind: "ndbc_latest"
         label: "NOAA NDBC relay (nearest reporting wave buoy)"

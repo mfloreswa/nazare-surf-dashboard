@@ -6,12 +6,12 @@ const UA = 'nazare-surf-dashboard/1.0 (GitHub Actions; personal trip tool)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowSec = () => Math.floor(Date.now() / 1000);
 
-export async function getText(url, { timeoutMs = 30000, retries = 3, headers = {} } = {}) {
+export async function getText(url, { timeoutMs = 30000, retries = 3, headers = {}, method = 'GET', body } = {}) {
   let last = { ok: false, status: 0, error: 'not attempted' };
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt) await sleep([2000, 6000, 15000][attempt - 1] ?? 15000);
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json,text/plain,*/*', ...headers }, signal: AbortSignal.timeout(timeoutMs) });
+      const res = await fetch(url, { method, body, headers: { 'User-Agent': UA, Accept: 'application/json,text/plain,*/*', ...headers }, signal: AbortSignal.timeout(timeoutMs) });
       const text = await res.text();
       last = { ok: res.ok, status: res.status, text, error: res.ok ? null : `HTTP ${res.status}: ${text.slice(0, 200)}` };
       if (res.ok) return last;
@@ -128,43 +128,44 @@ const distKm = (a, b) => {
   return 2 * R * Math.asin(Math.sqrt(s));
 };
 
-const pickNum = (obj, names) => {
-  for (const [k, v] of Object.entries(obj ?? {})) {
-    if (names.includes(k.toLowerCase())) { const n = typeof v === 'string' ? parseFloat(v) : v; if (isNum(n)) return n; }
-  }
-  return null;
+/** "2026-12-25 08:00" in UTC -> unix seconds, or null. */
+const utcStamp = (v) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(v ?? ''));
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 1000 : null;
 };
-const pickTime = (obj) => {
-  for (const [k, v] of Object.entries(obj ?? {})) {
-    if (/(time|date|data|instant)/i.test(k) && v) {
-      const t = typeof v === 'number' ? (v > 1e11 ? v / 1000 : v) : Date.parse(v) / 1000;
-      if (isNum(t) && t > 1.5e9) return Math.round(t);
-    }
-  }
-  return null;
+const field = (row, name) => {
+  const v = row?.[name];
+  if (v == null || String(v).trim() === '') return null;
+  const n = Number(v);
+  return isNum(n) && n >= 0 ? n : null;
 };
 
-/** Instituto Hidrográfico OGC API Features: look for a Nazaré buoy carrying a recent wave observation. */
-async function buoyIhFeatures(c, cfg, log) {
-  const r = await getJson(c.url, { retries: 1, timeoutMs: 20000 });
-  if (!r.ok) return { ok: false, error: r.error };
-  const feats = r.json.features ?? [];
-  const mine = feats.filter((f) => new RegExp(c.match, 'i').test(JSON.stringify(f.properties ?? {})));
-  log(`buoy ih: ${feats.length} features, ${mine.length} match /${c.match}/; sample properties: ${JSON.stringify((mine[0] ?? feats[0])?.properties ?? {}).slice(0, 700)}`);
-  let best = null;
-  for (const f of mine) {
-    const p = f.properties ?? {};
-    const t = pickTime(p);
-    const hs = pickNum(p, ['hm0', 'hs', 'swh', 'vhm0', 'significant_wave_height', 'altura_significativa']);
-    if (!t || hs == null) continue;
-    const obs = { t, hs, hmax: pickNum(p, ['hmax', 'vzmx', 'maximum_wave_height']), tp: pickNum(p, ['tp', 'vtpk', 'peak_period']), dir: pickNum(p, ['dir', 'mdir', 'vmdr', 'thtp', 'mean_direction', 'peak_direction']) };
-    if (!best || obs.t > best.obs.t) {
-      const [lon, lat] = f.geometry?.coordinates ?? [];
-      best = { obs, name: p.name ?? p.nome ?? p.station ?? c.label, lat, lon };
-    }
-  }
-  if (!best) return { ok: false, error: mine.length ? 'Nazaré buoy listed but no wave observation in the response (reported inactive since spring 2026)' : 'no Nazaré buoy in the response' };
-  return { ok: true, station: best.name, lat: best.lat ?? cfg.sources.buoy.nazare.lat, lon: best.lon ?? cfg.sources.buoy.nazare.lon, obs: [best.obs] };
+/** Hourly series of the MONICAN buoy viewer (one per parameter group, times in UTC) -> observations, oldest first. */
+export function monicanObs(heights, periods, directions, now) {
+  const at = (rows, name) => new Map((Array.isArray(rows) ? rows : []).map((r) => [utcStamp(r.SDATA), field(r, name)]));
+  const hmax = at(heights, 'HMAX'), tp = at(periods, 'TP'), dir = at(directions, 'THTP');
+  return [...at(heights, 'HS')]
+    .filter(([t, hs]) => t != null && t <= now + 600 && hs != null && hs > 0 && hs < 25)
+    .sort((a, b) => a[0] - b[0])
+    .map(([t, hs]) => ({ t, hs, hmax: hmax.get(t) ?? null, tp: tp.get(t) ?? null, dir: dir.get(t) ?? null }));
+}
+
+/** Instituto Hidrográfico: the data behind its own Nazaré buoy viewer (monican.hidrografico.pt/boias.nazare). */
+async function buoyMonican(c, cfg, log) {
+  const dtime = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  const ask = (par) => getJson(c.url, {
+    retries: 1, timeoutMs: 20000, method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
+    body: qs({ ...c.query, dtz: 'UTC', par, dtime }),
+  });
+  const heights = await ask(1);
+  if (!heights.ok) return { ok: false, error: heights.error };
+  const [periods, directions] = await Promise.all([ask(2), ask(3)]); // optional: height alone is still a reading
+  const obs = monicanObs(heights.json, periods.json, directions.json, nowSec());
+  log(`buoy monican: ${obs.length} hourly readings; latest ${JSON.stringify(obs[obs.length - 1] ?? null)}; periods ${periods.ok ? 'ok' : periods.error}; directions ${directions.ok ? 'ok' : directions.error}`);
+  if (!obs.length) return { ok: false, error: 'no wave height in the response' };
+  const here = cfg.sources.buoy.nazare;
+  return { ok: true, station: 'Nazaré Costeira buoy', lat: here.lat, lon: here.lon, obs };
 }
 
 /** NOAA NDBC relay of GTS buoy reports: nearest station in the box that reports a wave height. */
@@ -216,7 +217,7 @@ async function buoyErddapBbox(c, cfg, log) {
   return { ok: true, station: name, lat: nearest.lat, lon: nearest.lon, distKm: Math.round(nearest.dist), obs };
 }
 
-const BUOY_KINDS = { ih_features: buoyIhFeatures, ndbc_latest: buoyNdbcLatest, erddap_bbox: buoyErddapBbox };
+const BUOY_KINDS = { ih_monican: buoyMonican, ndbc_latest: buoyNdbcLatest, erddap_bbox: buoyErddapBbox };
 
 export async function fetchBuoy(cfg, log = console.log) {
   const b = cfg.sources.buoy;
@@ -232,7 +233,9 @@ export async function fetchBuoy(cfg, log = console.log) {
     if (r.ok) {
       const latest = r.obs[r.obs.length - 1];
       const ageH = (nowSec() - latest.t) / 3600;
-      if (ageH > b.max_age_hours) r = { ok: false, error: `latest observation is ${Math.round(ageH)} h old (${new Date(latest.t * 1000).toISOString()})` };
+      const far = r.distKm ?? Math.round(distKm(b.nazare, { lat: r.lat, lon: r.lon }));
+      if (far > b.max_dist_km) r = { ok: false, error: `nearest reporting buoy (${r.station}) is ${far} km away, too far to stand in for Nazaré` };
+      else if (ageH > b.max_age_hours) r = { ok: false, error: `latest observation is ${Math.round(ageH)} h old (${new Date(latest.t * 1000).toISOString()})` };
     }
     attempts.push({ id: c.id, label: c.label, ok: r.ok, error: r.error ?? null });
     log(`buoy ${c.id}: ${r.ok ? 'ok' : r.error}`);

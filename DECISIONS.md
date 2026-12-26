@@ -66,6 +66,8 @@ Calls made during the one-shot build, with the reason for each. Newest thinking 
 
 33a. **The schedule has two slots an hour (:23 and :53), not one.** GitHub documents that scheduled runs are delayed, and can be dropped, under load. The first scheduled run arrived five hours after the workflow was created; since then about one slot in seven actually runs. Two slots mean more chances per hour; dedupe keeps alerts from doubling. (An earlier guess that the schedule was blocked by the commit identity was wrong: scheduled runs execute under the repository owner's account.)
 
+33b. **The page refreshes its own forecast (26 Dec).** GitHub ran only about 8 of 48 scheduled slots a day, so the page could be six hours old. When it is opened, and every 15 minutes while open, the browser now fetches waves and wind from Open-Meteo itself and scores them with the same code and config (`scripts/live-entry.mjs`, bundled to `site/live.js`; a test checks it matches the build exactly). If that fails, the last build stays on screen with its true time. The buoy cannot be read this way because its feed only answers its own viewer page, so the reading, and the phone alerts, still depend on the scheduled job.
+
 ## Things the build environment forced
 
 33. **The repository, its visibility, the Pages source and the secret were set by hand.** The session's GitHub access can push code and run workflows but cannot create repositories or touch Pages settings or secrets.

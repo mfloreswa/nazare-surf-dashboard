@@ -57,6 +57,8 @@ const dash = buildDashboard({ raw, cfg, now, tide, sunFor: (d) => sunTimes(d, fo
 if (raw.marine?.stale) dash.sources.marine.stale = true;
 if (raw.wind?.stale) dash.sources.wind.stale = true;
 writeJson(outFile, dash);
+// everything the page needs to refresh itself in the browser (scripts/live-entry.mjs)
+writeJson(path.join(path.dirname(outFile), 'live.json'), { cfg, tide, buoy: raw.buoy, buoyHistory: dash.buoy.history });
 
 // 3. alerts
 // If the scoring rules changed since the last run, the stored forecast baseline is no longer comparable:

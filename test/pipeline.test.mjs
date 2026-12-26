@@ -221,3 +221,24 @@ test('stored buoy readings of unknown origin are dropped', () => {
   assert.ok(d.buoy.history.some((h) => h.t === t - 3600));
   assert.ok(d.buoy.history.some((h) => h.t === raw.buoy.obs[0].t));
 });
+
+test('live refresh in the browser scores exactly like the scheduled build', async () => {
+  const { score } = await import('../scripts/live-entry.mjs');
+  const { makeFixture: fx } = await import('./fixture.mjs');
+  const yamlLib = (await import('js-yaml')).default;
+  const fsLib = (await import('node:fs')).default;
+  const { predictTide } = await import('../scripts/lib/tide.mjs');
+  const { sunTimes } = await import('../scripts/lib/sun.mjs');
+  const { buildDashboard } = await import('../scripts/lib/score.mjs');
+  const c = yamlLib.load(fsLib.readFileSync(new URL('../config.yaml', import.meta.url), 'utf8'));
+  const at = Math.floor(Date.parse('2026-12-26T19:00:00Z') / 1000);
+  const raw = fx(at);
+  const tide = predictTide(at - 4 * 86400, at + 16 * 86400);
+  const server = buildDashboard({ raw, cfg: c, now: at, tide, sunFor: (d) => sunTimes(d, c.location.fort.lat, c.location.fort.lon), buoyHistory: [] });
+  const input = JSON.parse(JSON.stringify({ cfg: c, tide, buoy: raw.buoy, buoyHistory: [], marine: raw.marine, wind: raw.wind }));
+  const { fetchedLive, ...live } = JSON.parse(JSON.stringify(score({ ...input, now: at })));
+  assert.equal(fetchedLive, true);
+  assert.deepEqual(live, JSON.parse(JSON.stringify(server)));
+  const later = score({ ...input, now: at + 12 * 3600 });
+  assert.equal(later.buoy.ok, false, 'an old buoy reading is not carried forward');
+});

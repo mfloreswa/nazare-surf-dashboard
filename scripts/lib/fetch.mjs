@@ -3,6 +3,7 @@
 import { isNum } from './util.mjs';
 
 const UA = 'nazare-surf-dashboard/1.0 (GitHub Actions; personal trip tool)';
+const inBrowser = typeof window !== 'undefined';   // browsers send their own; a custom one forces a preflight
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowSec = () => Math.floor(Date.now() / 1000);
 
@@ -11,7 +12,7 @@ export async function getText(url, { timeoutMs = 30000, retries = 3, headers = {
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt) await sleep([2000, 6000, 15000][attempt - 1] ?? 15000);
     try {
-      const res = await fetch(url, { method, body, headers: { 'User-Agent': UA, Accept: 'application/json,text/plain,*/*', ...headers }, signal: AbortSignal.timeout(timeoutMs) });
+      const res = await fetch(url, { method, body, headers: { ...(inBrowser ? {} : { 'User-Agent': UA }), Accept: 'application/json,text/plain,*/*', ...headers }, signal: AbortSignal.timeout(timeoutMs) });
       const text = await res.text();
       last = { ok: res.ok, status: res.status, text, error: res.ok ? null : `HTTP ${res.status}: ${text.slice(0, 200)}` };
       if (res.ok) return last;

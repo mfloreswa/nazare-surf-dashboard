@@ -4,3 +4,5 @@ site/data/latest.json
 /data/
 /_data/
 .taste-skill/
+site/data/live.json
+site/live.js

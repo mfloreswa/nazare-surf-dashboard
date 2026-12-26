@@ -1,5 +1,5 @@
 // Pure scoring: no network, no clock. Everything is driven by config.yaml.
-import { tideState, tideAt } from './tide.mjs';
+import { tideState, tideAt } from './tide-state.mjs';
 import { lightAngle } from './sun.mjs';
 import {
   clamp, ramp, interp, inSector, isNum, round, median, mean, stdev, circMean,

@@ -38,6 +38,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run bundle
 
       - name: Restore previous run state (data branch)
         run: |

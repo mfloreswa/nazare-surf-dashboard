@@ -41,7 +41,7 @@ const TIPS = {
   signal: 'The same likelihood score for this very hour, using the buoy off Nazaré and the current wind.',
   corrected: 'The forecast for this hour, nudged up or down by how far off it was at the buoy’s latest reading.',
   est: 'This forecast does not publish the time between the biggest waves, so it is estimated from its average.',
-  fresh: 'When each data source was last read. The page is rebuilt every few hours.',
+  fresh: 'When each data source was last read. Forecasts are fetched when you open the page; the buoy every few hours.',
 };
 
 // ---------------------------------------------------------------- tiny DOM helpers (textContent only)
@@ -146,19 +146,56 @@ const blockOf = (rank) => S.d.blocks.all.find((b) => b.rank === rank);
 const upcoming = () => S.d.days.filter((x) => x.date >= S.d.today);
 
 async function load(first) {
+  let d;
   try {
     const res = await fetch(`data/latest.json?t=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    S.d = await res.json();
+    d = await res.json();
   } catch (e) {
     if (first) $('asof').textContent = `Could not load data (${e.message}). The scheduled job may not have run yet.`;
     return;
   }
-  const d = S.d, th = d.thresholds;
+  // a forecast this page fetched itself is newer than the last scheduled build: keep it
+  if (first || d.generatedAt > S.d.generatedAt) show(d);
+}
+
+// Ask the forecast services directly, so the page is current whenever it is open, however late the scheduled build is.
+const LIVE_EVERY = 15 * 60;
+let liveBusy = false, liveTried = 0;
+async function goLive() {
+  const now = Date.now() / 1000;
+  if (!S.d || liveBusy || document.hidden || now - S.d.generatedAt < LIVE_EVERY || now - liveTried < 120) return;
+  liveBusy = true; liveTried = now;
+  renderHeader();
+  try {
+    const [{ refresh: fetchLive }, input] = await Promise.all([
+      import('./live.js'),
+      fetch(`data/live.json?t=${Math.floor(now / 60)}`, { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+    ]);
+    const d = await Promise.race([
+      fetchLive(input, { minModels: S.d.models.length || 1 }),
+      new Promise((_, no) => { setTimeout(() => no(new Error('no answer in 45 s')), 45000); }),
+    ]);
+    liveBusy = false;
+    show(d);
+  } catch (e) {
+    console.warn('live refresh failed, keeping the last build:', e.message);
+    liveBusy = false;
+    renderHeader();
+  }
+}
+
+function show(d) {
+  const old = S.d ? blockOf(S.block) : null;
+  S.d = d;
+  const th = d.thresholds;
   const free = ['--s1', '--s2', '--s3'].filter((v) => !d.models.some((m) => MODEL_VARS[m.id] === v));
   modelColor = Object.fromEntries(d.models.map((m) => [m.id, MODEL_VARS[m.id] ?? free.shift() ?? '--ink-2']));
   if (isNum(th.bookMin) && isNum(th.typicalDay)) TIPS.score = `How good this stay looks, 0 to 100. It is mostly the best day of the stay, with a little credit for the next two. About ${th.typicalDay} is an average, unknown stretch; ${th.bookMin} or more is rare and worth booking.`;
-  if (first || !dayOf(S.day) || S.day < d.today) {
+  // stays are re-ranked with every update: follow the picked one by its dates
+  const same = S.touched && old && d.blocks.all.find((b) => b.start === old.start && b.len === old.len);
+  if (same) S.block = same.rank;
+  if (!S.touched || !dayOf(S.day) || S.day < d.today || (old && !same)) {
     S.block = d.blocks.top[0] ?? null;
     const today = dayOf(d.today);
     const best = blockOf(S.block);
@@ -185,6 +222,7 @@ function refresh() {
 }
 function selectDay(date, { range } = {}) {
   if (!dayOf(date)) return;
+  S.touched = true;
   S.day = date;
   if (range) S.range = range;
   S.hover = null; S.dayHover = null;
@@ -193,6 +231,7 @@ function selectDay(date, { range } = {}) {
 function selectBlock(rank) {
   const b = blockOf(rank);
   if (!b) return;
+  S.touched = true;
   S.block = rank;
   S.stayPicked = true;
   const best = dayOf(b.bestDay);
@@ -206,7 +245,7 @@ function selectBlock(rank) {
 function renderHeader() {
   const d = S.d;
   const now = Date.now() / 1000;
-  $('asof').textContent = `Updated ${dt(d.generatedAt)} Lisbon time (${ago(d.generatedAt, now)})`;
+  $('asof').textContent = `Updated ${dt(d.generatedAt)} Lisbon time (${ago(d.generatedAt, now)})${liveBusy ? ', fetching the latest' : ''}`;
   const banner = $('banner');
   const msgs = [];
   if (now - d.generatedAt > 6 * 3600) msgs.push(`Data is ${ago(d.generatedAt, now).replace(' ago', '')} old: the scheduled update is overdue.`);
@@ -1108,7 +1147,7 @@ function renderFooter() {
     el('span', { tip: 'fresh', text: down.length ? `${total - down.length} of ${total} sources working. Down: ${down.join(', ')}.` : `All ${total} data sources working.` }),
     ` Last update ${dt(d.generatedAt)} Lisbon time.`);
   $('freshdetails').open = !simple() || down.length > 0;
-  $('footnote').textContent = 'Wave and wind forecasts: Open-Meteo (ECMWF, NOAA, Météo-France). Tide constants: TICON-4, CC-BY-NC. Typeface: Figtree, SIL Open Font License. Rebuilt every few hours by GitHub Actions; this page re-reads the data every 10 minutes. Thresholds and their sources are in config.yaml and RESEARCH.md in the repository. Not a safety tool.';
+  $('footnote').textContent = 'Wave and wind forecasts: Open-Meteo (ECMWF, NOAA, Météo-France). Tide constants: TICON-4, CC-BY-NC. Typeface: Figtree, SIL Open Font License. The page fetches the newest forecast when you open it and every 15 minutes while it is open; the buoy reading and the phone alerts come from a GitHub Actions job that runs every few hours. Thresholds and their sources are in config.yaml and RESEARCH.md in the repository. Not a safety tool.';
 }
 
 // ---------------------------------------------------------------- explanations: hover with a mouse, tap on a phone, focus with a keyboard
@@ -1227,5 +1266,7 @@ wrap.addEventListener('pointerup', (e) => {
 wrap.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { S.hover = null; renderReadout(); placeCross(); } });
 let rz;
 addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!S.d) return; if (simple()) renderDayChart(); else renderCharts(); }, 120); });
-load(true);
-setInterval(() => load(false), 10 * 60 * 1000);
+load(true).then(goLive);
+setInterval(() => load(false).then(goLive), 5 * 60 * 1000);
+setInterval(() => S.d && renderHeader(), 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) goLive(); });
